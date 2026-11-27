@@ -1,0 +1,1182 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0f172a">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <link rel="manifest" href="./manifest.json">
+    <title>FlowPrompt — Autoscroll Teleprompter & Reader</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & JetBrains Mono & Merriweather -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Merriweather:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        serif: ['Merriweather', 'serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Custom Scrollbar for Editor & Prompter */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(156, 163, 175, 0.3);
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(156, 163, 175, 0.5);
+        }
+
+        /* Hide scrollbar in Prompter mode for clean look while keeping scroll functionality */
+        .prompter-scroll::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        /* Mirror Effect for physical beam-splitter teleprompter glass */
+        .mirror-horizontal {
+            transform: scaleX(-1);
+        }
+
+        /* Range input styling */
+        input[type="range"] {
+            -webkit-appearance: none;
+            background: transparent;
+            cursor: pointer;
+        }
+        input[type="range"]::-webkit-slider-runnable-track {
+            height: 6px;
+            border-radius: 9999px;
+            background: rgba(156, 163, 175, 0.3);
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 16px;
+            width: 16px;
+            border-radius: 50%;
+            background: #6366f1;
+            margin-top: -5px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+            transition: transform 0.15s ease;
+        }
+        input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.15);
+        }
+
+        /* Rich Text Editor styling */
+        #richEditor:empty:before {
+            content: attr(data-placeholder);
+            color: #9ca3af;
+            pointer-events: none;
+            display: block;
+        }
+        #richEditor h1, #prompterContent h1 {
+            font-size: 1.75em;
+            font-weight: 700;
+            margin-bottom: 0.5em;
+            line-height: 1.2;
+        }
+        #richEditor h2, #prompterContent h2 {
+            font-size: 1.35em;
+            font-weight: 600;
+            margin-bottom: 0.4em;
+            line-height: 1.3;
+        }
+        #richEditor p, #prompterContent p {
+            margin-bottom: 0.85em;
+        }
+        #richEditor ul, #prompterContent ul {
+            list-style-type: disc;
+            padding-left: 1.5em;
+            margin-bottom: 0.85em;
+        }
+
+        /* Countdown Pulse */
+        @keyframes popIn {
+            0% { transform: scale(0.7); opacity: 0; }
+            50% { transform: scale(1.08); opacity: 1; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .animate-pop {
+            animation: popIn 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100 font-sans antialiased selection:bg-indigo-500 selection:text-white overflow-hidden h-screen flex flex-col">
+
+    <!-- Top Navigation Bar -->
+    <header id="topHeader" class="h-14 border-b border-slate-800/80 bg-slate-900/90 backdrop-blur-md px-3 sm:px-5 flex items-center justify-between z-30 shrink-0 transition-all duration-300">
+        <!-- Brand & Mode Switcher -->
+        <div class="flex items-center gap-3">
+            <div class="flex items-center gap-2 text-indigo-400 font-bold tracking-tight text-base sm:text-lg">
+                <div class="w-8 h-8 rounded-lg bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center">
+                    <i data-lucide="scroll-text" class="w-4 h-4 text-indigo-400"></i>
+                </div>
+                <span class="hidden sm:inline text-slate-100">Flow<span class="text-indigo-400">Prompt</span></span>
+            </div>
+
+            <!-- View Mode Segmented Control -->
+            <div class="flex items-center bg-slate-800/90 p-1 rounded-xl border border-slate-700/60" role="tablist">
+                <button id="btnModeEdit" onclick="setViewMode('edit')" class="px-2.5 sm:px-3 py-1 rounded-lg text-xs sm:text-sm font-medium transition-all flex items-center gap-1.5 text-slate-300 hover:text-white">
+                    <i data-lucide="edit-3" class="w-3.5 h-3.5"></i>
+                    <span>Edit</span>
+                </button>
+                <button id="btnModeSplit" onclick="setViewMode('split')" class="hidden lg:flex px-3 py-1 rounded-lg text-sm font-medium transition-all items-center gap-1.5 text-slate-300 hover:text-white">
+                    <i data-lucide="columns" class="w-3.5 h-3.5"></i>
+                    <span>Split</span>
+                </button>
+                <button id="btnModePrompter" onclick="setViewMode('prompter')" class="px-2.5 sm:px-3 py-1 rounded-lg text-xs sm:text-sm font-medium transition-all flex items-center gap-1.5 bg-indigo-600 text-white shadow-sm">
+                    <i data-lucide="play-circle" class="w-3.5 h-3.5"></i>
+                    <span>Prompter</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Right Quick Actions & Stats -->
+        <div class="flex items-center gap-2 sm:gap-3">
+            <!-- Word Count & Est. Time -->
+            <div class="hidden md:flex items-center gap-3 text-xs text-slate-400 bg-slate-800/50 px-3 py-1.5 rounded-lg border border-slate-800">
+                <span id="statWords">0 words</span>
+                <span class="text-slate-600">•</span>
+                <span id="statTimeLeft" class="text-indigo-400 font-medium">0:00 left</span>
+            </div>
+
+            <!-- Settings Drawer Toggle -->
+            <button id="btnToggleSettings" onclick="toggleSettingsPanel()" class="p-2 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 text-slate-300 hover:text-white border border-slate-700/60 transition-colors flex items-center gap-1.5 text-xs sm:text-sm" title="Display & Appearance Settings">
+                <i data-lucide="sliders-horizontal" class="w-4 h-4"></i>
+                <span class="hidden sm:inline">Display</span>
+            </button>
+
+            <!-- Fullscreen Toggle -->
+            <button id="btnFullscreen" onclick="toggleFullscreen()" class="p-2 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 text-slate-300 hover:text-white border border-slate-700/60 transition-colors" title="Toggle Fullscreen (F)">
+                <i data-lucide="maximize" class="w-4 h-4"></i>
+            </button>
+        </div>
+    </header>
+
+    <!-- Progress Bar Strip -->
+    <div id="progressBarContainer" class="w-full h-1.5 bg-slate-800 cursor-pointer relative group z-30 shrink-0" title="Click or drag anywhere on bar to jump">
+        <div id="progressBarFill" class="h-full bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500 w-0 transition-[width] duration-75"></div>
+    </div>
+
+    <!-- Main Workspace Area -->
+    <main class="flex-1 flex overflow-hidden relative">
+
+        <!-- LEFT / EDITOR PANE -->
+        <section id="editorPane" class="hidden flex-col h-full bg-slate-900 border-r border-slate-800 transition-all duration-200 w-full">
+            <!-- Rich Text & Script Toolbar -->
+            <div class="px-3 sm:px-4 py-2 border-b border-slate-800 bg-slate-900/95 flex flex-wrap items-center justify-between gap-2 shrink-0">
+                <!-- Formatting Tools -->
+                <div class="flex items-center gap-1 flex-wrap">
+                    <button onclick="execFormat('bold')" class="p-1.5 rounded-lg hover:bg-slate-800 text-slate-300 hover:text-white transition" title="Bold (Ctrl+B)">
+                        <i data-lucide="bold" class="w-4 h-4"></i>
+                    </button>
+                    <button onclick="execFormat('italic')" class="p-1.5 rounded-lg hover:bg-slate-800 text-slate-300 hover:text-white transition" title="Italic (Ctrl+I)">
+                        <i data-lucide="italic" class="w-4 h-4"></i>
+                    </button>
+                    <button onclick="execFormat('underline')" class="p-1.5 rounded-lg hover:bg-slate-800 text-slate-300 hover:text-white transition" title="Underline (Ctrl+U)">
+                        <i data-lucide="underline" class="w-4 h-4"></i>
+                    </button>
+                    <div class="w-px h-4 bg-slate-700 mx-1"></div>
+                    <button onclick="execBlock('H1')" class="px-2 py-1 rounded-lg hover:bg-slate-800 text-xs font-bold text-slate-300 hover:text-white transition" title="Heading 1">
+                        H1
+                    </button>
+                    <button onclick="execBlock('H2')" class="px-2 py-1 rounded-lg hover:bg-slate-800 text-xs font-bold text-slate-300 hover:text-white transition" title="Heading 2">
+                        H2
+                    </button>
+                    <button onclick="execBlock('P')" class="px-2 py-1 rounded-lg hover:bg-slate-800 text-xs font-medium text-slate-300 hover:text-white transition" title="Normal Paragraph">
+                        ¶
+                    </button>
+                    <button onclick="execFormat('insertUnorderedList')" class="p-1.5 rounded-lg hover:bg-slate-800 text-slate-300 hover:text-white transition" title="Bullet List">
+                        <i data-lucide="list" class="w-4 h-4"></i>
+                    </button>
+                    <button onclick="insertPauseCue()" class="ml-1 px-2 py-1 rounded-lg bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-300 border border-indigo-500/30 text-xs font-medium transition flex items-center gap-1" title="Insert Visual Breath / Pause Marker">
+                        <i data-lucide="pause" class="w-3 h-3"></i>
+                        <span>Pause Cue</span>
+                    </button>
+                </div>
+
+                <!-- Sample Scripts & Clear -->
+                <div class="flex items-center gap-2">
+                    <select id="sampleSelect" onchange="loadSampleScript(this.value)" class="bg-slate-800 border border-slate-700 text-slate-200 text-xs rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-indigo-500 cursor-pointer">
+                        <option value="">Load Sample...</option>
+                        <option value="keynote">🎤 Tech Keynote Speech</option>
+                        <option value="youtube">🎬 YouTube Video Intro</option>
+                        <option value="article">📖 Deep Reading Essay</option>
+                        <option value="lyrics">🎵 Acoustic Song Lyrics</option>
+                    </select>
+                    <button onclick="confirmClearText()" class="px-2.5 py-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/20 text-xs font-medium transition flex items-center gap-1" title="Clear Editor">
+                        <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                        <span class="hidden sm:inline">Clear</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- ContentEditable Rich Text Area -->
+            <div class="flex-1 overflow-y-auto p-4 sm:p-8 flex justify-center">
+                <div id="richEditor"
+                     contenteditable="true"
+                     data-placeholder="Type or paste your script, speech, article, or lyrics here..."
+                     class="w-full max-w-3xl min-h-full outline-none text-slate-100 text-base sm:text-lg leading-relaxed pb-32">
+                </div>
+            </div>
+        </section>
+
+        <!-- RIGHT / TELEPROMPTER READER PANE -->
+        <section id="prompterPane" class="flex-1 relative h-full overflow-hidden flex flex-col transition-colors duration-300 bg-slate-950 text-slate-100">
+            
+            <!-- Optional Center Eye-Line Reading Guide -->
+            <div id="readingGuide" class="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 z-20 flex items-center justify-between px-2 sm:px-6 transition-opacity duration-200">
+                <!-- Left Marker -->
+                <div class="flex items-center gap-1 text-indigo-500">
+                    <div class="w-0 h-0 border-t-[8px] border-t-transparent border-b-[8px] border-b-transparent border-l-[12px] border-l-indigo-500"></div>
+                </div>
+                <!-- Translucent Highlight Band -->
+                <div id="readingGuideBand" class="flex-1 h-16 sm:h-20 mx-2 rounded-xl border-y border-indigo-500/30 bg-indigo-500/5 backdrop-blur-[0.5px]"></div>
+                <!-- Right Marker -->
+                <div class="flex items-center gap-1 text-indigo-500">
+                    <div class="w-0 h-0 border-t-[8px] border-t-transparent border-b-[8px] border-b-transparent border-r-[12px] border-r-indigo-500"></div>
+                </div>
+            </div>
+
+            <!-- Top & Bottom Edge Vignette Fades for Prompter Focus -->
+            <div id="topVignette" class="pointer-events-none absolute top-0 inset-x-0 h-16 bg-gradient-to-b from-slate-950 to-transparent z-10 transition-colors duration-300"></div>
+            <div id="bottomVignette" class="pointer-events-none absolute bottom-0 inset-x-0 h-24 bg-gradient-to-t from-slate-950 to-transparent z-10 transition-colors duration-300"></div>
+
+            <!-- Scrollable Teleprompter Container -->
+            <div id="prompterScroller" class="prompter-scroll flex-1 overflow-y-auto px-5 sm:px-10 relative scroll-auto">
+                <!-- Top Spacer so first line starts right at the center guide -->
+                <div class="h-[46vh] shrink-0"></div>
+
+                <!-- Rendered Script Content -->
+                <div id="prompterContentWrapper" class="mx-auto transition-all duration-200" style="max-width: 780px;">
+                    <div id="prompterContent"
+                         class="font-sans font-medium tracking-normal break-words transition-all duration-150"
+                         style="font-size: 36px; line-height: 1.55;">
+                    </div>
+                </div>
+
+                <!-- End of Script Indicator & Bottom Spacer -->
+                <div class="h-[52vh] shrink-0 flex flex-col items-center justify-start pt-16 text-center opacity-50 select-none">
+                    <div class="w-16 h-1 rounded-full bg-current mb-3"></div>
+                    <p class="text-sm uppercase tracking-widest font-semibold">End of Script</p>
+                </div>
+            </div>
+
+            <!-- Countdown Overlay (3 - 2 - 1) -->
+            <div id="countdownOverlay" class="hidden absolute inset-0 z-40 bg-slate-950/75 backdrop-blur-sm flex flex-col items-center justify-center">
+                <div id="countdownNumber" class="text-8xl sm:text-9xl font-extrabold text-indigo-400 drop-shadow-[0_0_25px_rgba(99,102,241,0.5)]">3</div>
+                <p class="text-slate-300 mt-4 text-sm font-medium tracking-wide uppercase">Get Ready...</p>
+                <button onclick="cancelCountdown()" class="mt-6 px-4 py-1.5 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs border border-slate-700 transition">Cancel</button>
+            </div>
+        </section>
+
+        <!-- SLIDE-OVER DISPLAY SETTINGS DRAWER -->
+        <aside id="settingsDrawer" class="hidden absolute right-3 top-3 w-80 max-w-[calc(100vw-1.5rem)] bg-slate-900/95 backdrop-blur-xl border border-slate-700/80 rounded-2xl shadow-2xl p-4 z-40 text-slate-200 space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-800 pb-2.5">
+                <h3 class="font-semibold text-sm flex items-center gap-2">
+                    <i data-lucide="sparkles" class="w-4 h-4 text-indigo-400"></i>
+                    Prompter Appearance
+                </h3>
+                <button onclick="toggleSettingsPanel(false)" class="p-1 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+
+            <!-- Color Themes -->
+            <div>
+                <label class="block text-xs font-medium text-slate-400 mb-2">Reading Theme</label>
+                <div class="grid grid-cols-3 gap-2">
+                    <button onclick="setTheme('dark')" id="themeBtn-dark" class="theme-btn py-2 px-2 rounded-xl border border-indigo-500 bg-slate-950 text-slate-100 text-xs font-medium flex flex-col items-center gap-1 transition">
+                        <span class="w-4 h-4 rounded-full bg-slate-900 border border-slate-700"></span>
+                        Dark Studio
+                    </button>
+                    <button onclick="setTheme('light')" id="themeBtn-light" class="theme-btn py-2 px-2 rounded-xl border border-slate-700 bg-white text-slate-900 text-xs font-medium flex flex-col items-center gap-1 transition">
+                        <span class="w-4 h-4 rounded-full bg-slate-100 border border-slate-300"></span>
+                        Light Paper
+                    </button>
+                    <button onclick="setTheme('sepia')" id="themeBtn-sepia" class="theme-btn py-2 px-2 rounded-xl border border-slate-700 bg-[#f4ecd8] text-[#433422] text-xs font-medium flex flex-col items-center gap-1 transition">
+                        <span class="w-4 h-4 rounded-full bg-[#e8dcc2] border border-[#cbbba0]"></span>
+                        Sepia
+                    </button>
+                </div>
+            </div>
+
+            <!-- Font Family -->
+            <div>
+                <label class="block text-xs font-medium text-slate-400 mb-1.5">Typography</label>
+                <div class="grid grid-cols-3 gap-1.5 bg-slate-800/80 p-1 rounded-xl">
+                    <button onclick="setFontFamily('sans')" id="fontBtn-sans" class="py-1.5 rounded-lg text-xs font-sans font-medium bg-indigo-600 text-white">Sans</button>
+                    <button onclick="setFontFamily('serif')" id="fontBtn-serif" class="py-1.5 rounded-lg text-xs font-serif font-medium text-slate-300 hover:text-white">Serif</button>
+                    <button onclick="setFontFamily('mono')" id="fontBtn-mono" class="py-1.5 rounded-lg text-xs font-mono font-medium text-slate-300 hover:text-white">Mono</button>
+                </div>
+            </div>
+
+            <!-- Font Size -->
+            <div>
+                <div class="flex justify-between text-xs mb-1">
+                    <span class="text-slate-400">Font Size</span>
+                    <span id="valFontSize" class="font-mono text-indigo-400 font-semibold">36px</span>
+                </div>
+                <input type="range" id="rangeFontSize" min="18" max="84" value="36" oninput="updateDisplaySettings()" class="w-full">
+            </div>
+
+            <!-- Line Spacing -->
+            <div>
+                <div class="flex justify-between text-xs mb-1">
+                    <span class="text-slate-400">Line Height</span>
+                    <span id="valLineHeight" class="font-mono text-indigo-400 font-semibold">1.55</span>
+                </div>
+                <input type="range" id="rangeLineHeight" min="1.1" max="2.4" step="0.05" value="1.55" oninput="updateDisplaySettings()" class="w-full">
+            </div>
+
+            <!-- Column Width -->
+            <div>
+                <div class="flex justify-between text-xs mb-1">
+                    <span class="text-slate-400">Container Width</span>
+                    <span id="valMaxWidth" class="font-mono text-indigo-400 font-semibold">780px</span>
+                </div>
+                <input type="range" id="rangeMaxWidth" min="420" max="1300" step="20" value="780" oninput="updateDisplaySettings()" class="w-full">
+            </div>
+
+            <!-- Practical Toggles -->
+            <div class="pt-2 border-t border-slate-800 space-y-2.5">
+                <label class="flex items-center justify-between cursor-pointer">
+                    <span class="text-xs text-slate-300 flex items-center gap-2">
+                        <i data-lucide="scan-line" class="w-3.5 h-3.5 text-indigo-400"></i>
+                        Eye-Line Reading Guide
+                    </span>
+                    <input type="checkbox" id="chkReadingGuide" checked onchange="updateDisplaySettings()" class="accent-indigo-500 w-4 h-4 rounded cursor-pointer">
+                </label>
+
+                <label class="flex items-center justify-between cursor-pointer">
+                    <span class="text-xs text-slate-300 flex items-center gap-2">
+                        <i data-lucide="flip-horizontal-2" class="w-3.5 h-3.5 text-indigo-400"></i>
+                        Mirror Mode (Teleprompter Rig)
+                    </span>
+                    <input type="checkbox" id="chkMirrorMode" onchange="updateDisplaySettings()" class="accent-indigo-500 w-4 h-4 rounded cursor-pointer">
+                </label>
+
+                <label class="flex items-center justify-between cursor-pointer">
+                    <span class="text-xs text-slate-300 flex items-center gap-2">
+                        <i data-lucide="timer" class="w-3.5 h-3.5 text-indigo-400"></i>
+                        3-Second Start Countdown
+                    </span>
+                    <input type="checkbox" id="chkCountdown" checked onchange="updateDisplaySettings()" class="accent-indigo-500 w-4 h-4 rounded cursor-pointer">
+                </label>
+            </div>
+        </aside>
+    </main>
+
+    <!-- FLOATING / COLLAPSIBLE BOTTOM PLAYBACK CONTROL DOCK -->
+    <div id="controlDockWrapper" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 w-[95%] max-w-3xl transition-all duration-300">
+        <!-- Collapse/Expand Pill Button -->
+        <div class="flex justify-center mb-1.5">
+            <button id="btnCollapseDock" onclick="toggleDockCollapse()" class="px-3 py-0.5 rounded-full bg-slate-900/90 hover:bg-slate-800 text-slate-400 hover:text-white border border-slate-700/70 text-[11px] font-medium flex items-center gap-1 shadow-md backdrop-blur-md transition">
+                <i id="dockChevron" data-lucide="chevron-down" class="w-3 h-3"></i>
+                <span id="dockToggleLabel">Hide Controls</span>
+            </button>
+        </div>
+
+        <!-- Main Control Bar -->
+        <div id="controlDock" class="bg-slate-900/90 backdrop-blur-xl border border-slate-700/80 rounded-2xl shadow-[0_12px_40px_rgba(0,0,0,0.55)] p-2.5 sm:px-4 sm:py-3 flex flex-wrap items-center justify-between gap-3 transition-all duration-300">
+            
+            <!-- Left: Transport Controls (Reset, Play/Pause) -->
+            <div class="flex items-center gap-2">
+                <button onclick="resetScroll()" class="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700/70 transition active:scale-95" title="Stop & Reset to Top (R)">
+                    <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+                </button>
+
+                <button id="btnPlayPause" onclick="togglePlayPause()" class="px-4 sm:px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm shadow-lg shadow-indigo-600/25 flex items-center gap-2 transition active:scale-95 min-w-[112px] justify-center" title="Start / Pause (Spacebar)">
+                    <i id="playPauseIcon" data-lucide="play" class="w-4 h-4 fill-current"></i>
+                    <span id="playPauseText">Start</span>
+                </button>
+            </div>
+
+            <!-- Center: Fine-Grained Speed Slider & Stepper -->
+            <div class="flex-1 min-w-[200px] flex items-center gap-2.5 bg-slate-800/60 px-3 py-1.5 rounded-xl border border-slate-700/50">
+                <button onclick="adjustSpeed(-5)" class="p-1 rounded-lg hover:bg-slate-700 text-slate-300 hover:text-white transition" title="Decrease Speed (Down Arrow)">
+                    <i data-lucide="minus" class="w-3.5 h-3.5"></i>
+                </button>
+
+                <div class="flex-1 flex flex-col">
+                    <div class="flex items-center justify-between text-[11px] text-slate-400 mb-0.5">
+                        <span>Speed</span>
+                        <span id="wpmEstimate" class="font-mono text-indigo-400">~130 WPM</span>
+                    </div>
+                    <input type="range" id="speedSlider" min="5" max="300" step="1" value="55" oninput="setSpeed(this.value)" class="w-full">
+                </div>
+
+                <button onclick="adjustSpeed(5)" class="p-1 rounded-lg hover:bg-slate-700 text-slate-300 hover:text-white transition" title="Increase Speed (Up Arrow)">
+                    <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                </button>
+
+                <!-- Numeric Speed Input (px/sec) -->
+                <div class="flex items-center bg-slate-900 border border-slate-700 rounded-lg px-1.5 py-0.5">
+                    <input type="number" id="speedInput" min="1" max="500" value="55" onchange="setSpeed(this.value)" class="w-10 bg-transparent text-right font-mono text-xs text-slate-100 focus:outline-none">
+                    <span class="text-[10px] text-slate-500 ml-0.5">px/s</span>
+                </div>
+            </div>
+
+            <!-- Right: Quick Speed Presets & Progress % -->
+            <div class="flex items-center gap-1.5">
+                <div class="hidden sm:flex items-center bg-slate-800/80 p-1 rounded-xl border border-slate-700/60 text-xs font-mono">
+                    <button onclick="setPresetMultiplier(0.5)" data-preset="0.5" class="preset-btn px-2 py-1 rounded-lg text-slate-400 hover:text-white transition">0.5x</button>
+                    <button onclick="setPresetMultiplier(1)" data-preset="1" class="preset-btn px-2 py-1 rounded-lg bg-slate-700 text-white transition">1x</button>
+                    <button onclick="setPresetMultiplier(1.5)" data-preset="1.5" class="preset-btn px-2 py-1 rounded-lg text-slate-400 hover:text-white transition">1.5x</button>
+                    <button onclick="setPresetMultiplier(2)" data-preset="2" class="preset-btn px-2 py-1 rounded-lg text-slate-400 hover:text-white transition">2x</button>
+                </div>
+
+                <div class="px-2.5 py-1.5 rounded-xl bg-slate-800/60 border border-slate-700/50 text-xs font-mono text-slate-300 min-w-[52px] text-center" title="Scroll Progress">
+                    <span id="progressPercent">0%</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Custom Non-Blocking Toast / Confirmation Modal -->
+    <div id="customModal" class="hidden fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-sm w-full p-5 shadow-2xl">
+            <h4 id="modalTitle" class="text-base font-semibold text-white mb-1.5">Clear Script?</h4>
+            <p id="modalMessage" class="text-sm text-slate-400 mb-5">This will erase all text currently in the editor. This action cannot be undone.</p>
+            <div class="flex justify-end gap-2">
+                <button onclick="closeModal()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium transition">Cancel</button>
+                <button id="modalConfirmBtn" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold transition">Clear All</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Floating Toast Notification -->
+    <div id="toastNotification" class="pointer-events-none fixed top-16 left-1/2 -translate-x-1/2 z-50 opacity-0 transition-opacity duration-200 bg-slate-800/95 text-slate-100 border border-slate-700 px-4 py-2 rounded-full text-xs font-medium shadow-xl">
+        Notification
+    </div>
+
+    <script>
+        // ==========================================
+        // SAMPLE SCRIPTS LIBRARY
+        // ==========================================
+        const SAMPLE_SCRIPTS = {
+            keynote: `<h1>Welcome to the Future of Ambient Computing</h1>
+<p>Good morning everyone, and thank you for being here today. Over the past decade, we have carried technology in our pockets, placed it on our wrists, and mounted it on our desks.</p>
+<p>Today, we are taking a fundamental step forward—shifting from devices that demand your attention to tools that quietly amplify your creativity.</p>
+<h2>Three Core Principles</h2>
+<ul>
+<li><strong>Zero Friction:</strong> Ideas should move from thought to canvas at the speed of conversation.</li>
+<li><strong>Human Pace:</strong> Software should adapt to your rhythm, never forcing you to rush.</li>
+<li><strong>Privacy by Design:</strong> Your words, drafts, and creative sparks belong solely to you.</li>
+</ul>
+<p><em>[Pause for audience applause — take a slow breath]</em></p>
+<p>Let’s take a closer look at how this works in practice. When you sit down to speak, write, or present, clarity is everything. Every word matters, and every pause gives your message room to breathe.</p>
+<p>Thank you, and let's build something extraordinary together.</p>`,
+
+            youtube: `<h1>5 Habits That Quietly Transform Your Focus</h1>
+<p>Have you ever sat down to work for two hours, only to realize you spent ninety minutes switching between tabs? You are definitely not alone.</p>
+<p>In today’s video, we are breaking down five science-backed habits that take less than five minutes to set up—but completely change how deeply you concentrate.</p>
+<h2>1. The Single-Tab Rule</h2>
+<p>Before starting any deep work session, close every browser tab except the one you actively need. Visual clutter creates cognitive drag.</p>
+<h2>2. Time-Boxed Sprints</h2>
+<p>Instead of telling yourself "I need to finish this whole project," commit to just twenty-five minutes of uninterrupted momentum.</p>
+<p>If you're enjoying these practical breakdowns, hit that subscribe button below—and let me know in the comments which habit you're testing first!</p>`,
+
+            article: `<h1>The Art of Slow Reading in a Fast World</h1>
+<p>In an era engineered for skimming, reading at a deliberate, steady pace has become a quiet superpower. When we allow sentences to unfold at an unhurried tempo, comprehension deepens and memory retention improves dramatically.</p>
+<p>Autoscrolling isn't just for broadcasters standing in front of studio cameras. By setting a comfortable, rhythmic scroll speed, your eyes no longer have to constantly hunt for the next line or fight page jumps.</p>
+<p>Try adjusting the speed slider below until the text glides upward just slightly faster than your inner speaking voice. Notice how effortlessly your focus locks onto the center reading guide.</p>`,
+
+            lyrics: `<h1>Midnight Highway (Acoustic Demo)</h1>
+<p><strong>[Verse 1]</strong><br>
+Streetlights fading in the rearview glass<br>
+Counting every mile as the shadows pass<br>
+Radio humming on a low-key station<br>
+Chasing down a quiet revelation</p>
+<p><strong>[Chorus]</strong><br>
+And we roll on through the silver rain<br>
+Washing out the static and the yesterday pain<br>
+No map needed when the road is clear<br>
+Every single note is bringing morning near</p>
+<p><strong>[Bridge]</strong><br>
+<em>(Soft fingerpicking — 4 bars)</em><br>
+Hold steady on the wheel, let the engine breathe<br>
+Everything we needed was underneath</p>`
+        };
+
+        // ==========================================
+        // APPLICATION STATE
+        // ==========================================
+        const BASE_SPEED_1X = 55; // pixels per second at 1.0x
+        const STORAGE_KEY = 'flowprompt_state_v1';
+
+        const state = {
+            content: SAMPLE_SCRIPTS.keynote,
+            viewMode: 'prompter', // 'edit' | 'split' | 'prompter'
+            isPlaying: false,
+            speed: 55,            // pixels per second
+            exactScrollTop: 0,    // float accumulator for sub-pixel smoothness
+            lastFrameTime: null,
+            countdownTimer: null,
+            theme: 'dark',        // 'dark' | 'light' | 'sepia'
+            fontFamily: 'sans',   // 'sans' | 'serif' | 'mono'
+            fontSize: 36,
+            lineHeight: 1.55,
+            maxWidth: 780,
+            showGuide: true,
+            mirrorMode: false,
+            useCountdown: true,
+            dockCollapsed: false
+        };
+
+        // ==========================================
+        // DOM REFERENCES
+        // ==========================================
+        const el = {
+            editorPane: document.getElementById('editorPane'),
+            prompterPane: document.getElementById('prompterPane'),
+            richEditor: document.getElementById('richEditor'),
+            prompterScroller: document.getElementById('prompterScroller'),
+            prompterContentWrapper: document.getElementById('prompterContentWrapper'),
+            prompterContent: document.getElementById('prompterContent'),
+            readingGuide: document.getElementById('readingGuide'),
+            topVignette: document.getElementById('topVignette'),
+            bottomVignette: document.getElementById('bottomVignette'),
+            btnPlayPause: document.getElementById('btnPlayPause'),
+            playPauseIcon: document.getElementById('playPauseIcon'),
+            playPauseText: document.getElementById('playPauseText'),
+            speedSlider: document.getElementById('speedSlider'),
+            speedInput: document.getElementById('speedInput'),
+            wpmEstimate: document.getElementById('wpmEstimate'),
+            progressBarContainer: document.getElementById('progressBarContainer'),
+            progressBarFill: document.getElementById('progressBarFill'),
+            progressPercent: document.getElementById('progressPercent'),
+            statWords: document.getElementById('statWords'),
+            statTimeLeft: document.getElementById('statTimeLeft'),
+            countdownOverlay: document.getElementById('countdownOverlay'),
+            countdownNumber: document.getElementById('countdownNumber'),
+            settingsDrawer: document.getElementById('settingsDrawer'),
+            controlDock: document.getElementById('controlDock'),
+            dockChevron: document.getElementById('dockChevron'),
+            dockToggleLabel: document.getElementById('dockToggleLabel'),
+            toast: document.getElementById('toastNotification')
+        };
+
+        // ==========================================
+        // INITIALIZATION
+        // ==========================================
+        window.addEventListener('DOMContentLoaded', () => {
+            loadStateFromStorage();
+            lucide.createIcons();
+
+            // Populate editor & prompter
+            el.richEditor.innerHTML = state.content;
+            syncContentToPrompter();
+
+            // Apply saved UI & Display preferences
+            setTheme(state.theme);
+            setFontFamily(state.fontFamily);
+            applyDisplayControlsToDOM();
+            setSpeed(state.speed, false);
+            setViewMode(state.viewMode);
+
+            // Sync editor typing in real time
+            el.richEditor.addEventListener('input', () => {
+                state.content = el.richEditor.innerHTML;
+                syncContentToPrompter();
+                saveStateToStorage();
+            });
+
+            // Handle manual user scroll (wheel, touch, scrollbar drag) without breaking autoscroll loop
+            el.prompterScroller.addEventListener('scroll', () => {
+                // Only resync float accumulator if difference > 1.5px (indicates manual user scroll/jump)
+                if (Math.abs(el.prompterScroller.scrollTop - state.exactScrollTop) > 1.5) {
+                    state.exactScrollTop = el.prompterScroller.scrollTop;
+                }
+                updateProgressAndStats();
+            }, { passive: true });
+
+            // Click/Drag to scrub on top progress bar
+            let isScrubbing = false;
+            const scrubToEvent = (e) => {
+                const rect = el.progressBarContainer.getBoundingClientRect();
+                const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+                const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+                const maxScroll = el.prompterScroller.scrollHeight - el.prompterScroller.clientHeight;
+                state.exactScrollTop = ratio * maxScroll;
+                el.prompterScroller.scrollTop = state.exactScrollTop;
+                updateProgressAndStats();
+            };
+
+            el.progressBarContainer.addEventListener('mousedown', (e) => {
+                isScrubbing = true;
+                scrubToEvent(e);
+            });
+            window.addEventListener('mousemove', (e) => {
+                if (isScrubbing) scrubToEvent(e);
+            });
+            window.addEventListener('mouseup', () => {
+                isScrubbing = false;
+            });
+
+            // Keyboard shortcuts
+            window.addEventListener('keydown', handleGlobalKeydown);
+
+            // Recalculate metrics on resize
+            window.addEventListener('resize', () => {
+                updateProgressAndStats();
+                if (window.innerWidth < 1024 && state.viewMode === 'split') {
+                    setViewMode('prompter');
+                }
+            });
+
+            // Start main animation loop
+            requestAnimationFrame(scrollAnimationLoop);
+        });
+
+        // ==========================================
+        // SMOOTH SUB-PIXEL AUTOSCROLL ENGINE
+        // ==========================================
+        function scrollAnimationLoop(timestamp) {
+            if (!state.lastFrameTime) state.lastFrameTime = timestamp;
+            const deltaSeconds = (timestamp - state.lastFrameTime) / 1000;
+            state.lastFrameTime = timestamp;
+
+            if (state.isPlaying && deltaSeconds > 0 && deltaSeconds < 0.25) {
+                const maxScroll = el.prompterScroller.scrollHeight - el.prompterScroller.clientHeight;
+
+                if (state.exactScrollTop < maxScroll) {
+                    // Accumulate fractional pixels so slow speeds (e.g. 5px/s) never stutter
+                    state.exactScrollTop += state.speed * deltaSeconds;
+                    if (state.exactScrollTop >= maxScroll) {
+                        state.exactScrollTop = maxScroll;
+                        el.prompterScroller.scrollTop = maxScroll;
+                        pauseScroll();
+                        showToast('Reached end of script');
+                    } else {
+                        el.prompterScroller.scrollTop = state.exactScrollTop;
+                    }
+                } else {
+                    pauseScroll();
+                }
+            }
+
+            requestAnimationFrame(scrollAnimationLoop);
+        }
+
+        // ==========================================
+        // PLAYBACK CONTROLS & COUNTDOWN
+        // ==========================================
+        function togglePlayPause() {
+            if (state.isPlaying || state.countdownTimer) {
+                cancelCountdown();
+                pauseScroll();
+            } else {
+                // If user is in Edit-only mode, switch to Prompter automatically
+                if (state.viewMode === 'edit') {
+                    setViewMode('prompter');
+                }
+                // If already at the very bottom, restart from top
+                const maxScroll = el.prompterScroller.scrollHeight - el.prompterScroller.clientHeight;
+                if (el.prompterScroller.scrollTop >= maxScroll - 2) {
+                    resetScroll(false);
+                }
+
+                if (state.useCountdown) {
+                    startCountdownAndPlay();
+                } else {
+                    startScroll();
+                }
+            }
+        }
+
+        function startCountdownAndPlay() {
+            let count = 3;
+            el.countdownNumber.textContent = count;
+            el.countdownNumber.classList.remove('animate-pop');
+            void el.countdownNumber.offsetWidth; // trigger reflow
+            el.countdownNumber.classList.add('animate-pop');
+            el.countdownOverlay.classList.remove('hidden');
+
+            updatePlayButtonUI(true);
+
+            state.countdownTimer = setInterval(() => {
+                count--;
+                if (count > 0) {
+                    el.countdownNumber.textContent = count;
+                    el.countdownNumber.classList.remove('animate-pop');
+                    void el.countdownNumber.offsetWidth;
+                    el.countdownNumber.classList.add('animate-pop');
+                } else {
+                    cancelCountdown();
+                    startScroll();
+                }
+            }, 850);
+        }
+
+        function cancelCountdown() {
+            if (state.countdownTimer) {
+                clearInterval(state.countdownTimer);
+                state.countdownTimer = null;
+            }
+            el.countdownOverlay.classList.add('hidden');
+            if (!state.isPlaying) {
+                updatePlayButtonUI(false);
+            }
+        }
+
+        function startScroll() {
+            state.exactScrollTop = el.prompterScroller.scrollTop;
+            state.lastFrameTime = performance.now();
+            state.isPlaying = true;
+            updatePlayButtonUI(true);
+        }
+
+        function pauseScroll() {
+            state.isPlaying = false;
+            updatePlayButtonUI(false);
+        }
+
+        function resetScroll(notify = true) {
+            cancelCountdown();
+            pauseScroll();
+            state.exactScrollTop = 0;
+            el.prompterScroller.scrollTo({ top: 0, behavior: 'smooth' });
+            updateProgressAndStats();
+            if (notify) showToast('Reset to top');
+        }
+
+        function updatePlayButtonUI(active) {
+            if (active) {
+                el.btnPlayPause.classList.remove('bg-indigo-600', 'hover:bg-indigo-500');
+                el.btnPlayPause.classList.add('bg-amber-600', 'hover:bg-amber-500', 'shadow-amber-600/25');
+                el.playPauseIcon.setAttribute('data-lucide', 'pause');
+                el.playPauseText.textContent = 'Pause';
+            } else {
+                el.btnPlayPause.classList.remove('bg-amber-600', 'hover:bg-amber-500', 'shadow-amber-600/25');
+                el.btnPlayPause.classList.add('bg-indigo-600', 'hover:bg-indigo-500');
+                el.playPauseIcon.setAttribute('data-lucide', 'play');
+                el.playPauseText.textContent = 'Start';
+            }
+            lucide.createIcons();
+        }
+
+        // ==========================================
+        // SPEED & PRESET CONTROLS
+        // ==========================================
+        function setSpeed(newSpeed, persist = true) {
+            const clamped = Math.max(1, Math.min(500, Number(newSpeed) || 55));
+            state.speed = clamped;
+            el.speedSlider.value = Math.min(300, clamped);
+            el.speedInput.value = clamped;
+
+            // Highlight matching preset button if close
+            document.querySelectorAll('.preset-btn').forEach(btn => {
+                const mult = parseFloat(btn.dataset.preset);
+                const target = Math.round(BASE_SPEED_1X * mult);
+                if (Math.abs(clamped - target) <= 2) {
+                    btn.classList.add('bg-slate-700', 'text-white');
+                    btn.classList.remove('text-slate-400');
+                } else {
+                    btn.classList.remove('bg-slate-700', 'text-white');
+                    btn.classList.add('text-slate-400');
+                }
+            });
+
+            updateProgressAndStats();
+            if (persist) saveStateToStorage();
+        }
+
+        function adjustSpeed(delta) {
+            setSpeed(state.speed + delta);
+            showToast(`Speed: ${state.speed} px/s`);
+        }
+
+        function setPresetMultiplier(mult) {
+            const targetSpeed = Math.round(BASE_SPEED_1X * mult);
+            setSpeed(targetSpeed);
+            showToast(`Preset ${mult}x (${targetSpeed} px/s)`);
+        }
+
+        // ==========================================
+        // VIEW MODES (EDIT / SPLIT / PROMPTER)
+        // ==========================================
+        function setViewMode(mode) {
+            state.viewMode = mode;
+
+            // Reset button highlights
+            const modes = ['edit', 'split', 'prompter'];
+            modes.forEach(m => {
+                const btn = document.getElementById(`btnMode${m.charAt(0).toUpperCase() + m.slice(1)}`);
+                if (!btn) return;
+                if (m === mode) {
+                    btn.classList.add('bg-indigo-600', 'text-white', 'shadow-sm');
+                    btn.classList.remove('text-slate-300', 'hover:text-white');
+                } else {
+                    btn.classList.remove('bg-indigo-600', 'text-white', 'shadow-sm');
+                    btn.classList.add('text-slate-300', 'hover:text-white');
+                }
+            });
+
+            if (mode === 'edit') {
+                pauseScroll();
+                el.editorPane.classList.remove('hidden', 'lg:w-1/2');
+                el.editorPane.classList.add('flex', 'w-full');
+                el.prompterPane.classList.add('hidden');
+            } else if (mode === 'split') {
+                el.editorPane.classList.remove('hidden', 'w-full');
+                el.editorPane.classList.add('flex', 'w-1/2');
+                el.prompterPane.classList.remove('hidden');
+            } else {
+                el.editorPane.classList.add('hidden');
+                el.editorPane.classList.remove('flex', 'w-1/2');
+                el.prompterPane.classList.remove('hidden');
+            }
+
+            updateProgressAndStats();
+            saveStateToStorage();
+        }
+
+        // ==========================================
+        // RICH TEXT EDITOR ACTIONS
+        // ==========================================
+        function execFormat(command) {
+            el.richEditor.focus();
+            document.execCommand(command, false, null);
+            state.content = el.richEditor.innerHTML;
+            syncContentToPrompter();
+            saveStateToStorage();
+        }
+
+        function execBlock(tag) {
+            el.richEditor.focus();
+            document.execCommand('formatBlock', false, tag);
+            state.content = el.richEditor.innerHTML;
+            syncContentToPrompter();
+            saveStateToStorage();
+        }
+
+        function insertPauseCue() {
+            el.richEditor.focus();
+            const cueHTML = `<p><em style="color: #818cf8;">[ ••• PAUSE / BREATHE ••• ]</em></p>`;
+            document.execCommand('insertHTML', false, cueHTML);
+            state.content = el.richEditor.innerHTML;
+            syncContentToPrompter();
+            saveStateToStorage();
+        }
+
+        function loadSampleScript(key) {
+            if (!key || !SAMPLE_SCRIPTS[key]) return;
+            state.content = SAMPLE_SCRIPTS[key];
+            el.richEditor.innerHTML = state.content;
+            syncContentToPrompter();
+            resetScroll(false);
+            saveStateToStorage();
+            document.getElementById('sampleSelect').value = '';
+            showToast('Sample script loaded');
+        }
+
+        function confirmClearText() {
+            const modal = document.getElementById('customModal');
+            const confirmBtn = document.getElementById('modalConfirmBtn');
+            modal.classList.remove('hidden');
+            confirmBtn.onclick = () => {
+                state.content = '<p></p>';
+                el.richEditor.innerHTML = '';
+                syncContentToPrompter();
+                resetScroll(false);
+                saveStateToStorage();
+                closeModal();
+                showToast('Editor cleared');
+            };
+        }
+
+        function closeModal() {
+            document.getElementById('customModal').classList.add('hidden');
+        }
+
+        function syncContentToPrompter() {
+            const rawHtml = el.richEditor.innerHTML.trim();
+            el.prompterContent.innerHTML = rawHtml || '<p class="opacity-40 italic">Your script is empty. Switch to Edit mode to type or load a sample script.</p>';
+            updateProgressAndStats();
+        }
+
+        // ==========================================
+        // PROGRESS, WPM & TIME REMAINING METRICS
+        // ==========================================
+        function updateProgressAndStats() {
+            const plainText = (el.prompterContent.innerText || '').trim();
+            const words = plainText ? plainText.split(/\s+/).length : 0;
+            el.statWords.textContent = `${words} word${words === 1 ? '' : 's'}`;
+
+            const scrollTop = el.prompterScroller.scrollTop;
+            const maxScroll = Math.max(1, el.prompterScroller.scrollHeight - el.prompterScroller.clientHeight);
+            const pct = Math.min(100, Math.max(0, Math.round((scrollTop / maxScroll) * 100)));
+
+            el.progressBarFill.style.width = `${pct}%`;
+            el.progressPercent.textContent = `${pct}%`;
+
+            // Remaining distance & time estimate
+            const remainingPx = Math.max(0, maxScroll - scrollTop);
+            const remainingSeconds = Math.ceil(remainingPx / Math.max(1, state.speed));
+            const mins = Math.floor(remainingSeconds / 60);
+            const secs = remainingSeconds % 60;
+            el.statTimeLeft.textContent = `${mins}:${secs.toString().padStart(2, '0')} left`;
+
+            // Estimate WPM based on total content height and current px/sec speed
+            const contentHeight = Math.max(100, el.prompterContent.offsetHeight);
+            const totalSecondsForContent = contentHeight / Math.max(1, state.speed);
+            const estimatedWPM = words > 0 ? Math.round((words / totalSecondsForContent) * 60) : Math.round(state.speed * 2.35);
+            el.wpmEstimate.textContent = `~${Math.min(999, estimatedWPM)} WPM`;
+        }
+
+        // ==========================================
+        // DISPLAY SETTINGS (THEMES, FONT, GUIDE, MIRROR)
+        // ==========================================
+        function toggleSettingsPanel(forceState) {
+            const isHidden = el.settingsDrawer.classList.contains('hidden');
+            const shouldShow = typeof forceState === 'boolean' ? forceState : isHidden;
+            el.settingsDrawer.classList.toggle('hidden', !shouldShow);
+        }
+
+        function setTheme(theme) {
+            state.theme = theme;
+
+            // Reset theme buttons border
+            ['dark', 'light', 'sepia'].forEach(t => {
+                const btn = document.getElementById(`themeBtn-${t}`);
+                btn.classList.toggle('border-indigo-500', t === theme);
+                btn.classList.toggle('ring-2', t === theme);
+                btn.classList.toggle('ring-indigo-500/40', t === theme);
+            });
+
+            // Apply palette to prompter pane & vignettes
+            el.prompterPane.classList.remove('bg-slate-950', 'text-slate-100', 'bg-white', 'text-slate-900', 'bg-[#f4ecd8]', 'text-[#433422]');
+            el.topVignette.classList.remove('from-slate-950', 'from-white', 'from-[#f4ecd8]');
+            el.bottomVignette.classList.remove('from-slate-950', 'from-white', 'from-[#f4ecd8]');
+
+            if (theme === 'dark') {
+                el.prompterPane.classList.add('bg-slate-950', 'text-slate-100');
+                el.topVignette.classList.add('from-slate-950');
+                el.bottomVignette.classList.add('from-slate-950');
+            } else if (theme === 'light') {
+                el.prompterPane.classList.add('bg-white', 'text-slate-900');
+                el.topVignette.classList.add('from-white');
+                el.bottomVignette.classList.add('from-white');
+            } else if (theme === 'sepia') {
+                el.prompterPane.classList.add('bg-[#f4ecd8]', 'text-[#433422]');
+                el.topVignette.classList.add('from-[#f4ecd8]');
+                el.bottomVignette.classList.add('from-[#f4ecd8]');
+            }
+
+            saveStateToStorage();
+        }
+
+        function setFontFamily(family) {
+            state.fontFamily = family;
+            ['sans', 'serif', 'mono'].forEach(f => {
+                const btn = document.getElementById(`fontBtn-${f}`);
+                if (f === family) {
+                    btn.classList.add('bg-indigo-600', 'text-white');
+                    btn.classList.remove('text-slate-300');
+                } else {
+                    btn.classList.remove('bg-indigo-600', 'text-white');
+                    btn.classList.add('text-slate-300');
+                }
+            });
+
+            el.prompterContent.classList.remove('font-sans', 'font-serif', 'font-mono');
+            el.prompterContent.classList.add(`font-${family}`);
+            updateProgressAndStats();
+            saveStateToStorage();
+        }
+
+        function updateDisplaySettings() {
+            state.fontSize = Number(document.getElementById('rangeFontSize').value);
+            state.lineHeight = Number(document.getElementById('rangeLineHeight').value);
+            state.maxWidth = Number(document.getElementById('rangeMaxWidth').value);
+            state.showGuide = document.getElementById('chkReadingGuide').checked;
+            state.mirrorMode = document.getElementById('chkMirrorMode').checked;
+            state.useCountdown = document.getElementById('chkCountdown').checked;
+
+            applyDisplayControlsToDOM();
+            updateProgressAndStats();
+            saveStateToStorage();
+        }
+
+        function applyDisplayControlsToDOM() {
+            document.getElementById('rangeFontSize').value = state.fontSize;
+            document.getElementById('valFontSize').textContent = `${state.fontSize}px`;
+            el.prompterContent.style.fontSize = `${state.fontSize}px`;
+
+            document.getElementById('rangeLineHeight').value = state.lineHeight;
+            document.getElementById('valLineHeight').textContent = state.lineHeight.toFixed(2);
+            el.prompterContent.style.lineHeight = state.lineHeight;
+
+            document.getElementById('rangeMaxWidth').value = state.maxWidth;
+            document.getElementById('valMaxWidth').textContent = `${state.maxWidth}px`;
+            el.prompterContentWrapper.style.maxWidth = `${state.maxWidth}px`;
+
+            document.getElementById('chkReadingGuide').checked = state.showGuide;
+            el.readingGuide.classList.toggle('opacity-0', !state.showGuide);
+
+            document.getElementById('chkMirrorMode').checked = state.mirrorMode;
+            el.prompterContentWrapper.classList.toggle('mirror-horizontal', state.mirrorMode);
+
+            document.getElementById('chkCountdown').checked = state.useCountdown;
+        }
+
+        // ==========================================
+        // COLLAPSIBLE DOCK & FULLSCREEN
+        // ==========================================
+        function toggleDockCollapse() {
+            state.dockCollapsed = !state.dockCollapsed;
+            if (state.dockCollapsed) {
+                el.controlDock.classList.add('hidden');
+                el.dockChevron.setAttribute('data-lucide', 'chevron-up');
+                el.dockToggleLabel.textContent = 'Show Controls';
+            } else {
+                el.controlDock.classList.remove('hidden');
+                el.dockChevron.setAttribute('data-lucide', 'chevron-down');
+                el.dockToggleLabel.textContent = 'Hide Controls';
+            }
+            lucide.createIcons();
+        }
+
+        function toggleFullscreen() {
+            if (!document.fullscreenElement) {
+                document.documentElement.requestFullscreen().catch(() => {
+                    showToast('Fullscreen blocked by browser');
+                });
+            } else {
+                document.exitFullscreen();
+            }
+        }
+
+        // ==========================================
+        // KEYBOARD SHORTCUTS
+        // ==========================================
+        function handleGlobalKeydown(e) {
+            // Ignore shortcuts when typing inside editor or number input
+            const activeTag = document.activeElement.tagName;
+            const isEditing = document.activeElement.isContentEditable || activeTag === 'INPUT' || activeTag === 'SELECT' || activeTag === 'TEXTAREA';
+
+            if (e.key === 'Escape') {
+                if (!el.settingsDrawer.classList.contains('hidden')) {
+                    toggleSettingsPanel(false);
+                    return;
+                }
+                if (state.countdownTimer) {
+                    cancelCountdown();
+                    return;
+                }
+                if (state.isPlaying) {
+                    pauseScroll();
+                    showToast('Paused');
+                    return;
+                }
+                if (document.fullscreenElement) {
+                    document.exitFullscreen();
+                    return;
+                }
+                if (state.viewMode === 'prompter') {
+                    setViewMode('edit');
+                }
+                return;
+            }
+
+            if (isEditing) return;
+
+            if (e.code === 'Space') {
+                e.preventDefault();
+                togglePlayPause();
+            } else if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                adjustSpeed(5);
+            } else if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                adjustSpeed(-5);
+            } else if (e.key.toLowerCase() === 'r') {
+                e.preventDefault();
+                resetScroll();
+            } else if (e.key.toLowerCase() === 'f') {
+                e.preventDefault();
+                toggleFullscreen();
+            }
+        }
+
+        // ==========================================
+        // LOCALSTORAGE PERSISTENCE & TOASTS
+        // ==========================================
+        function saveStateToStorage() {
+            try {
+                const payload = {
+                    content: state.content,
+                    viewMode: state.viewMode,
+                    speed: state.speed,
+                    theme: state.theme,
+                    fontFamily: state.fontFamily,
+                    fontSize: state.fontSize,
+                    lineHeight: state.lineHeight,
+                    maxWidth: state.maxWidth,
+                    showGuide: state.showGuide,
+                    mirrorMode: state.mirrorMode,
+                    useCountdown: state.useCountdown
+                };
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+            } catch (err) {
+                // Ignore storage quota errors
+            }
+        }
+
+        function loadStateFromStorage() {
+            try {
+                const saved = localStorage.getItem(STORAGE_KEY);
+                if (saved) {
+                    const parsed = JSON.parse(saved);
+                    Object.assign(state, parsed);
+                }
+            } catch (err) {
+                // Fallback to defaults
+            }
+        }
+
+        let toastTimeout = null;
+        function showToast(msg) {
+            el.toast.textContent = msg;
+            el.toast.classList.remove('opacity-0');
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                el.toast.classList.add('opacity-0');
+            }, 1800);
+        }
+
+        // ==========================================
+        // PWA SERVICE WORKER REGISTRATION
+        // ==========================================
+        if ('serviceWorker' in navigator && (window.location.protocol === 'https:' || window.location.hostname === 'localhost')) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('./sw.js', { scope: './' })
+                    .catch(() => {
+                        // Fail silently in sandboxed preview environments
+                    });
+            });
+        }
+    </script>
+</body>
+</html>
