@@ -1,0 +1,29 @@
+{
+"name": "FlowPrompt — Autoscroll Teleprompter & Reader",
+"short_name": "FlowPrompt",
+"description": "Smooth autoscroll teleprompter and reading app with a built-in rich text editor.",
+"start_url": "./index.html",
+"scope": "./",
+"display": "standalone",
+"orientation": "any",
+"background_color": "#020617",
+"theme_color": "#0f172a",
+"categories": [
+"productivity",
+"utilities"
+],
+"icons": [
+{
+"src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='112' fill='%230f172a'/%3E%3Crect x='36' y='36' width='440' height='440' rx='88' fill='none' stroke='%236366f1' stroke-width='16'/%3E%3Cpath d='M160 156h192M160 224h144M160 292h192M160 360h112' stroke='%23818cf8' stroke-width='32' stroke-linecap='round'/%3E%3Cpolygon points='340,280 396,316 340,352' fill='%236366f1'/%3E%3C/svg%3E",
+"sizes": "192x192 512x512",
+"type": "image/svg+xml",
+"purpose": "any"
+},
+{
+"src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' fill='%230f172a'/%3E%3Cpath d='M160 156h192M160 224h144M160 292h192M160 360h112' stroke='%23818cf8' stroke-width='32' stroke-linecap='round'/%3E%3Cpolygon points='340,280 396,316 340,352' fill='%236366f1'/%3E%3C/svg%3E",
+"sizes": "192x192 512x512",
+"type": "image/svg+xml",
+"purpose": "maskable"
+}
+]
+}
