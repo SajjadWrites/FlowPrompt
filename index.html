@@ -221,15 +221,31 @@
                 </div>
             </div>
 
-            <!-- New Page & Duplicate Actions -->
-            <div class="p-3 border-b border-slate-800/80 flex gap-2 shrink-0">
-                <button onclick="createNewPage()" class="flex-1 py-2 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold flex items-center justify-center gap-1.5 shadow-sm transition active:scale-95">
-                    <i data-lucide="file-plus" class="w-4 h-4"></i>
-                    <span>New Page</span>
-                </button>
-                <button onclick="duplicateCurrentPage()" class="py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700/70 text-xs font-medium flex items-center justify-center gap-1 transition" title="Duplicate Current Page">
-                    <i data-lucide="copy" class="w-3.5 h-3.5"></i>
-                </button>
+            <!-- New Page, Duplicate & Multi-Select Actions -->
+            <div class="p-3 border-b border-slate-800/80 space-y-2 shrink-0">
+                <div class="flex gap-1.5">
+                    <button onclick="createNewPage()" class="flex-1 py-2 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold flex items-center justify-center gap-1.5 shadow-sm transition active:scale-95">
+                        <i data-lucide="file-plus" class="w-4 h-4"></i>
+                        <span>New Page</span>
+                    </button>
+                    <button onclick="duplicateCurrentPage()" class="py-2 px-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700/70 text-xs font-medium flex items-center justify-center transition" title="Duplicate Current Page">
+                        <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                    </button>
+                    <button id="btnToggleSelectPages" onclick="togglePageSelectionMode()" class="py-2 px-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700/70 text-xs font-medium flex items-center justify-center transition" title="Select Multiple Pages to Delete">
+                        <i data-lucide="check-square" class="w-3.5 h-3.5"></i>
+                    </button>
+                </div>
+
+                <!-- Batch Multi-Delete Toolbar (shown when multi-select mode is active) -->
+                <div id="batchDeleteBar" class="hidden items-center justify-between gap-2 pt-1.5 border-t border-slate-800/80">
+                    <button onclick="toggleSelectAllPages()" id="btnSelectAllPages" class="text-[11px] font-medium text-indigo-400 hover:text-indigo-300 px-1.5 py-1 rounded transition">
+                        Select All
+                    </button>
+                    <button onclick="confirmBatchDeletePages()" id="btnBatchDeleteConfirm" disabled class="px-2.5 py-1 rounded-lg bg-rose-600/40 text-rose-200/50 text-[11px] font-semibold flex items-center gap-1 transition cursor-not-allowed">
+                        <i data-lucide="trash-2" class="w-3 h-3"></i>
+                        <span id="batchDeleteLabel">Delete (0)</span>
+                    </button>
+                </div>
             </div>
 
             <!-- Saved Pages List -->
@@ -661,6 +677,8 @@ Everything we needed was underneath</p>`
             notebooks: [],
             activeNotebookId: null,
             activePageId: null,
+            isSelectionMode: false,
+            selectedPageIds: [],
             content: SAMPLE_SCRIPTS.keynote,
             viewMode: 'prompter', // 'edit' | 'split' | 'prompter'
             isPlaying: false,
@@ -695,6 +713,11 @@ Everything we needed was underneath</p>`
             notebookSelect: document.getElementById('notebookSelect'),
             notebookCountLabel: document.getElementById('notebookCountLabel'),
             btnDeleteNotebook: document.getElementById('btnDeleteNotebook'),
+            btnToggleSelectPages: document.getElementById('btnToggleSelectPages'),
+            batchDeleteBar: document.getElementById('batchDeleteBar'),
+            btnSelectAllPages: document.getElementById('btnSelectAllPages'),
+            btnBatchDeleteConfirm: document.getElementById('btnBatchDeleteConfirm'),
+            batchDeleteLabel: document.getElementById('batchDeleteLabel'),
             pagesList: document.getElementById('pagesList'),
             pageCountLabel: document.getElementById('pageCountLabel'),
             prompterScroller: document.getElementById('prompterScroller'),
@@ -759,7 +782,6 @@ Everything we needed was underneath</p>`
 
             // Handle manual user scroll (wheel, touch, scrollbar drag) without breaking autoscroll loop
             el.prompterScroller.addEventListener('scroll', () => {
-                // Only resync float accumulator if difference > 1.5px (indicates manual user scroll/jump)
                 if (Math.abs(el.prompterScroller.scrollTop - state.exactScrollTop) > 1.5) {
                     state.exactScrollTop = el.prompterScroller.scrollTop;
                 }
@@ -817,7 +839,6 @@ Everything we needed was underneath</p>`
                 const maxScroll = el.prompterScroller.scrollHeight - el.prompterScroller.clientHeight;
 
                 if (state.exactScrollTop < maxScroll) {
-                    // Accumulate fractional pixels so slow speeds (e.g. 5px/s) never stutter
                     state.exactScrollTop += state.speed * deltaSeconds;
                     if (state.exactScrollTop >= maxScroll) {
                         state.exactScrollTop = maxScroll;
@@ -843,11 +864,9 @@ Everything we needed was underneath</p>`
                 cancelCountdown();
                 pauseScroll();
             } else {
-                // If user is in Edit-only mode, switch to Prompter automatically
                 if (state.viewMode === 'edit') {
                     setViewMode('prompter');
                 }
-                // If already at the very bottom, restart from top
                 const maxScroll = el.prompterScroller.scrollHeight - el.prompterScroller.clientHeight;
                 if (el.prompterScroller.scrollTop >= maxScroll - 2) {
                     resetScroll(false);
@@ -865,7 +884,7 @@ Everything we needed was underneath</p>`
             let count = 3;
             el.countdownNumber.textContent = count;
             el.countdownNumber.classList.remove('animate-pop');
-            void el.countdownNumber.offsetWidth; // trigger reflow
+            void el.countdownNumber.offsetWidth;
             el.countdownNumber.classList.add('animate-pop');
             el.countdownOverlay.classList.remove('hidden');
 
@@ -941,7 +960,6 @@ Everything we needed was underneath</p>`
             el.speedSlider.value = Math.min(300, clamped);
             el.speedInput.value = clamped;
 
-            // Highlight matching preset button if close
             document.querySelectorAll('.preset-btn').forEach(btn => {
                 const mult = parseFloat(btn.dataset.preset);
                 const target = Math.round(BASE_SPEED_1X * mult);
@@ -977,7 +995,6 @@ Everything we needed was underneath</p>`
         function setViewMode(mode) {
             state.viewMode = mode;
 
-            // Reset button highlights
             const modes = ['edit', 'split', 'prompter'];
             modes.forEach(m => {
                 const btn = document.getElementById(`btnMode${m.charAt(0).toUpperCase() + m.slice(1)}`);
@@ -1143,6 +1160,7 @@ Everything we needed was underneath</p>`
                 el.pagesDrawerBackdrop.classList.remove('hidden');
                 el.pagesDrawer.classList.remove('-translate-x-full');
             } else {
+                exitPageSelectionMode();
                 el.pagesDrawerBackdrop.classList.add('hidden');
                 el.pagesDrawer.classList.add('-translate-x-full');
             }
@@ -1164,6 +1182,7 @@ Everything we needed was underneath</p>`
                     state.notebooks.unshift(newNb);
                     state.activeNotebookId = newNb.id;
                     state.activePageId = firstPage.id;
+                    exitPageSelectionMode();
                     loadPageIntoWorkspace(firstPage, true);
                     renderPagesList();
                     showToast(`Created notebook "${cleanName}"`);
@@ -1213,6 +1232,7 @@ Everything we needed was underneath</p>`
                     const nextNb = state.notebooks[0];
                     state.activeNotebookId = nextNb.id;
                     state.activePageId = nextNb.pages[0].id;
+                    exitPageSelectionMode();
                     loadPageIntoWorkspace(nextNb.pages[0], true);
                     renderPagesList();
                     showToast(`Deleted "${nb.name}"`);
@@ -1226,6 +1246,7 @@ Everything we needed was underneath</p>`
 
             pauseScroll();
             cancelCountdown();
+            exitPageSelectionMode();
             state.activeNotebookId = targetNb.id;
             if (!targetNb.pages || targetNb.pages.length === 0) {
                 targetNb.pages = [createPageObject('Untitled Page 1', '<p></p>')];
@@ -1240,6 +1261,7 @@ Everything we needed was underneath</p>`
             const nb = getActiveNotebook();
             if (!nb) return;
             pauseScroll();
+            exitPageSelectionMode();
             const count = nb.pages.length + 1;
             const newPage = createPageObject(
                 `Untitled Page ${count}`,
@@ -1266,6 +1288,7 @@ Everything we needed was underneath</p>`
             const current = getActivePage();
             if (!nb || !current) return;
             pauseScroll();
+            exitPageSelectionMode();
             const copy = createPageObject(
                 `${current.title} (Copy)`,
                 current.content,
@@ -1281,6 +1304,10 @@ Everything we needed was underneath</p>`
         }
 
         function switchToPage(pageId) {
+            if (state.isSelectionMode) {
+                togglePageSelection(pageId);
+                return;
+            }
             const nb = getActiveNotebook();
             if (!nb) return;
             if (pageId === state.activePageId) {
@@ -1299,30 +1326,118 @@ Everything we needed was underneath</p>`
             showToast(`Loaded "${target.title}"`);
         }
 
+        // ==========================================
+        // SINGLE & MULTI-PAGE DELETION
+        // ==========================================
         function deletePage(pageId, event) {
             if (event) event.stopPropagation();
             const nb = getActiveNotebook();
             if (!nb) return;
-            if (nb.pages.length <= 1) {
-                showToast('Cannot delete the only page in a notebook');
-                return;
-            }
 
             const target = nb.pages.find(p => p.id === pageId);
+            const isLastPage = nb.pages.length === 1;
+
             openConfirmModal({
-                title: 'Delete Saved Page?',
-                message: `Are you sure you want to delete "${target ? target.title : 'this page'}" from "${nb.name}"?`,
+                title: isLastPage ? 'Delete & Reset Last Page?' : 'Delete Saved Page?',
+                message: isLastPage
+                    ? `Delete "${target ? target.title : 'this page'}"? A fresh blank page will replace it in "${nb.name}".`
+                    : `Are you sure you want to delete "${target ? target.title : 'this page'}" from "${nb.name}"?`,
                 confirmLabel: 'Delete',
                 confirmClass: 'bg-rose-600 hover:bg-rose-500',
                 onConfirm: () => {
                     nb.pages = nb.pages.filter(p => p.id !== pageId);
-                    if (state.activePageId === pageId) {
+                    state.selectedPageIds = state.selectedPageIds.filter(id => id !== pageId);
+
+                    if (nb.pages.length === 0) {
+                        const freshPage = createPageObject('Untitled Page 1', '<p></p>', 55, 36, 1.55);
+                        nb.pages = [freshPage];
+                        state.activePageId = freshPage.id;
+                        loadPageIntoWorkspace(freshPage, false);
+                    } else if (state.activePageId === pageId) {
                         state.activePageId = nb.pages[0].id;
                         loadPageIntoWorkspace(nb.pages[0], false);
                     }
+
                     saveStateToStorage();
                     renderPagesList();
-                    showToast('Page deleted');
+                    showToast(isLastPage ? 'Page deleted & reset' : 'Page deleted');
+                }
+            });
+        }
+
+        function togglePageSelectionMode() {
+            state.isSelectionMode = !state.isSelectionMode;
+            state.selectedPageIds = [];
+            renderPagesList();
+        }
+
+        function exitPageSelectionMode() {
+            state.isSelectionMode = false;
+            state.selectedPageIds = [];
+            if (el.batchDeleteBar) {
+                el.batchDeleteBar.classList.add('hidden');
+                el.batchDeleteBar.classList.remove('flex');
+            }
+            if (el.btnToggleSelectPages) {
+                el.btnToggleSelectPages.classList.remove('bg-indigo-600', 'text-white', 'border-indigo-500');
+                el.btnToggleSelectPages.classList.add('bg-slate-800', 'text-slate-200', 'border-slate-700/70');
+            }
+        }
+
+        function togglePageSelection(pageId, event) {
+            if (event) event.stopPropagation();
+            const idx = state.selectedPageIds.indexOf(pageId);
+            if (idx === -1) {
+                state.selectedPageIds.push(pageId);
+            } else {
+                state.selectedPageIds.splice(idx, 1);
+            }
+            renderPagesList();
+        }
+
+        function toggleSelectAllPages() {
+            const nb = getActiveNotebook();
+            if (!nb) return;
+            if (state.selectedPageIds.length === nb.pages.length) {
+                state.selectedPageIds = [];
+            } else {
+                state.selectedPageIds = nb.pages.map(p => p.id);
+            }
+            renderPagesList();
+        }
+
+        function confirmBatchDeletePages() {
+            const nb = getActiveNotebook();
+            if (!nb || state.selectedPageIds.length === 0) return;
+
+            const count = state.selectedPageIds.length;
+            const deletingAll = count >= nb.pages.length;
+
+            openConfirmModal({
+                title: `Delete ${count} Selected Page${count === 1 ? '' : 's'}?`,
+                message: deletingAll
+                    ? `This will delete all ${count} page(s) in "${nb.name}" and reset to a fresh blank page.`
+                    : `This will permanently delete ${count} selected page(s) from "${nb.name}".`,
+                confirmLabel: `Delete (${count})`,
+                confirmClass: 'bg-rose-600 hover:bg-rose-500',
+                onConfirm: () => {
+                    const toDelete = new Set(state.selectedPageIds);
+                    nb.pages = nb.pages.filter(p => !toDelete.has(p.id));
+
+                    if (nb.pages.length === 0) {
+                        const freshPage = createPageObject('Untitled Page 1', '<p></p>', 55, 36, 1.55);
+                        nb.pages = [freshPage];
+                        state.activePageId = freshPage.id;
+                        loadPageIntoWorkspace(freshPage, false);
+                    } else if (toDelete.has(state.activePageId)) {
+                        state.activePageId = nb.pages[0].id;
+                        loadPageIntoWorkspace(nb.pages[0], false);
+                    }
+
+                    exitPageSelectionMode();
+                    saveStateToStorage();
+                    renderPagesList();
+                    showToast(`Deleted ${count} page${count === 1 ? '' : 's'}`);
                 }
             });
         }
@@ -1401,32 +1516,66 @@ Everything we needed was underneath</p>`
                 el.btnDeleteNotebook.classList.toggle('opacity-40', state.notebooks.length <= 1);
             }
 
+            // Update Multi-Select UI state
+            if (el.btnToggleSelectPages && el.batchDeleteBar) {
+                if (state.isSelectionMode) {
+                    el.btnToggleSelectPages.classList.add('bg-indigo-600', 'text-white', 'border-indigo-500');
+                    el.btnToggleSelectPages.classList.remove('bg-slate-800', 'text-slate-200', 'border-slate-700/70');
+                    el.batchDeleteBar.classList.remove('hidden');
+                    el.batchDeleteBar.classList.add('flex');
+
+                    const selectedCount = state.selectedPageIds.length;
+                    const allSelected = nb.pages.length > 0 && selectedCount === nb.pages.length;
+                    el.btnSelectAllPages.textContent = allSelected ? 'Deselect All' : 'Select All';
+                    el.batchDeleteLabel.textContent = `Delete (${selectedCount})`;
+
+                    if (selectedCount > 0) {
+                        el.btnBatchDeleteConfirm.disabled = false;
+                        el.btnBatchDeleteConfirm.className = 'px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-semibold flex items-center gap-1 transition cursor-pointer';
+                    } else {
+                        el.btnBatchDeleteConfirm.disabled = true;
+                        el.btnBatchDeleteConfirm.className = 'px-2.5 py-1 rounded-lg bg-rose-600/30 text-rose-200/40 text-[11px] font-semibold flex items-center gap-1 transition cursor-not-allowed';
+                    }
+                } else {
+                    el.btnToggleSelectPages.classList.remove('bg-indigo-600', 'text-white', 'border-indigo-500');
+                    el.btnToggleSelectPages.classList.add('bg-slate-800', 'text-slate-200', 'border-slate-700/70');
+                    el.batchDeleteBar.classList.add('hidden');
+                    el.batchDeleteBar.classList.remove('flex');
+                }
+            }
+
             el.pageCountLabel.textContent = `${nb.pages.length} page${nb.pages.length === 1 ? '' : 's'}`;
 
             el.pagesList.innerHTML = nb.pages.map(page => {
                 const isActive = page.id === state.activePageId;
+                const isSelected = state.selectedPageIds.includes(page.id);
                 const tempDiv = document.createElement('div');
                 tempDiv.innerHTML = page.content;
                 const snippet = (tempDiv.textContent || '').trim().slice(0, 65) || 'Empty page...';
 
                 return `
                     <div onclick="switchToPage('${page.id}')" class="group p-3 rounded-xl border cursor-pointer transition-all ${
-                        isActive
-                            ? 'bg-indigo-500/15 border-indigo-500/60 shadow-sm'
-                            : 'bg-slate-800/40 hover:bg-slate-800/80 border-slate-800 hover:border-slate-700'
+                        state.isSelectionMode && isSelected
+                            ? 'bg-rose-500/15 border-rose-500/60 shadow-sm'
+                            : isActive
+                                ? 'bg-indigo-500/15 border-indigo-500/60 shadow-sm'
+                                : 'bg-slate-800/40 hover:bg-slate-800/80 border-slate-800 hover:border-slate-700'
                     }">
                         <div class="flex items-start justify-between gap-2">
+                            ${state.isSelectionMode ? `
+                                <input type="checkbox" ${isSelected ? 'checked' : ''} onclick="togglePageSelection('${page.id}', event)" class="mt-0.5 accent-rose-500 w-4 h-4 rounded cursor-pointer shrink-0">
+                            ` : ''}
                             <div class="min-w-0 flex-1">
                                 <div class="flex items-center gap-1.5">
-                                    ${isActive ? '<span class="w-2 h-2 rounded-full bg-indigo-400 shrink-0"></span>' : ''}
+                                    ${!state.isSelectionMode && isActive ? '<span class="w-2 h-2 rounded-full bg-indigo-400 shrink-0"></span>' : ''}
                                     <h4 class="text-xs sm:text-sm font-semibold truncate ${isActive ? 'text-white' : 'text-slate-200'}">
                                         ${escapeHtml(page.title)}
                                     </h4>
                                 </div>
                                 <p class="text-[11px] text-slate-400 truncate mt-1">${escapeHtml(snippet)}</p>
                             </div>
-                            ${nb.pages.length > 1 ? `
-                                <button onclick="deletePage('${page.id}', event)" class="opacity-70 sm:opacity-0 group-hover:opacity-100 p-1.5 rounded-lg hover:bg-rose-500/20 text-slate-400 hover:text-rose-400 transition" title="Delete Page">
+                            ${!state.isSelectionMode ? `
+                                <button onclick="deletePage('${page.id}', event)" class="p-1.5 rounded-lg bg-slate-900/60 sm:bg-transparent hover:bg-rose-500/20 text-slate-400 hover:text-rose-400 transition shrink-0" title="Delete Page">
                                     <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
                                 </button>
                             ` : ''}
@@ -1548,6 +1697,7 @@ Everything we needed was underneath</p>`
                         );
                         nb.pages.unshift(importedPage);
                         state.activePageId = importedPage.id;
+                        exitPageSelectionMode();
                         loadPageIntoWorkspace(importedPage, true);
                         renderPagesList();
                         togglePagesDrawer(false);
@@ -1573,6 +1723,7 @@ Everything we needed was underneath</p>`
                         state.notebooks.unshift(newNb);
                         state.activeNotebookId = newNb.id;
                         state.activePageId = newNb.pages[0].id;
+                        exitPageSelectionMode();
                         loadPageIntoWorkspace(newNb.pages[0], true);
                         renderPagesList();
                         togglePagesDrawer(false);
@@ -1592,6 +1743,7 @@ Everything we needed was underneath</p>`
                     const textPage = createPageObject(titleFromFile, escapedParagraphs || '<p></p>', state.speed, state.fontSize, state.lineHeight);
                     nb.pages.unshift(textPage);
                     state.activePageId = textPage.id;
+                    exitPageSelectionMode();
                     loadPageIntoWorkspace(textPage, true);
                     renderPagesList();
                     togglePagesDrawer(false);
@@ -1613,7 +1765,6 @@ Everything we needed was underneath</p>`
         function setTheme(theme) {
             state.theme = theme;
 
-            // Reset theme buttons border
             ['dark', 'light', 'sepia'].forEach(t => {
                 const btn = document.getElementById(`themeBtn-${t}`);
                 btn.classList.toggle('border-indigo-500', t === theme);
@@ -1621,7 +1772,6 @@ Everything we needed was underneath</p>`
                 btn.classList.toggle('ring-indigo-500/40', t === theme);
             });
 
-            // Apply palette to prompter pane & vignettes
             el.prompterPane.classList.remove('bg-slate-950', 'text-slate-100', 'bg-white', 'text-slate-900', 'bg-[#f4ecd8]', 'text-[#433422]');
             el.topVignette.classList.remove('from-slate-950', 'from-white', 'from-[#f4ecd8]');
             el.bottomVignette.classList.remove('from-slate-950', 'from-white', 'from-[#f4ecd8]');
@@ -1691,7 +1841,6 @@ Everything we needed was underneath</p>`
             document.getElementById('chkReadingGuide').checked = state.showGuide;
             el.readingGuide.classList.toggle('opacity-0', !state.showGuide);
 
-            // Auto-adjust Eye-Line Reading Guide width & height proportionally to text container & font size
             updateReadingGuideDimensions();
 
             document.getElementById('chkMirrorMode').checked = state.mirrorMode;
@@ -1703,17 +1852,14 @@ Everything we needed was underneath</p>`
         function updateReadingGuideDimensions() {
             if (!el.readingGuideInner || !el.readingGuideBand) return;
 
-            // Clamp guide width to viewport width so arrows never clip off-screen on phones
             const availableViewportWidth = Math.max(240, window.innerWidth - 16);
             const guideWidth = Math.min(state.maxWidth + 44, availableViewportWidth);
             el.readingGuideInner.style.maxWidth = `${guideWidth}px`;
 
-            // Height scales dynamically with font size and line height (~1.35 lines tall)
             const singleLinePx = state.fontSize * state.lineHeight;
             const bandHeight = Math.max(36, Math.round(singleLinePx * 1.35));
             el.readingGuideBand.style.height = `${bandHeight}px`;
 
-            // Pointer arrow size scales subtly with font size (between 6px and 14px half-height)
             const arrowHalf = Math.max(6, Math.min(14, Math.round(state.fontSize * 0.22)));
             const arrowLen = Math.round(arrowHalf * 1.45);
 
@@ -1744,14 +1890,12 @@ Everything we needed was underneath</p>`
             if (el.progressPercent) el.progressPercent.textContent = `${pct}%`;
             if (el.progressPercentMobile) el.progressPercentMobile.textContent = `${pct}%`;
 
-            // Word count & WPM estimation
             const text = (el.prompterContent.textContent || '').trim();
             const words = text ? text.split(/\s+/).filter(Boolean).length : 0;
             if (el.statWords) {
                 el.statWords.textContent = `${words} word${words === 1 ? '' : 's'}`;
             }
 
-            // Estimate WPM based on content pixel height vs current px/sec speed
             const contentHeight = Math.max(1, el.prompterContent.offsetHeight);
             const totalDurationSec = contentHeight / Math.max(1, state.speed);
             const estWpm = words > 0 ? Math.round((words / totalDurationSec) * 60) : 0;
@@ -1759,7 +1903,6 @@ Everything we needed was underneath</p>`
                 el.wpmEstimate.textContent = estWpm > 0 ? `~${estWpm} WPM` : '0 WPM';
             }
 
-            // Remaining scroll time
             const remainingPx = Math.max(0, maxScroll - currentScroll);
             const remainingSec = Math.ceil(remainingPx / Math.max(1, state.speed));
             const mins = Math.floor(remainingSec / 60);
@@ -1808,7 +1951,6 @@ Everything we needed was underneath</p>`
         // KEYBOARD SHORTCUTS
         // ==========================================
         function handleGlobalKeydown(e) {
-            // Ignore shortcuts when typing inside editor or number input
             const activeTag = document.activeElement.tagName;
             const isEditing = document.activeElement.isContentEditable || activeTag === 'INPUT' || activeTag === 'SELECT' || activeTag === 'TEXTAREA';
 
@@ -1886,7 +2028,6 @@ Everything we needed was underneath</p>`
                     const parsed = JSON.parse(saved);
                     Object.assign(state, parsed);
                 } else {
-                    // Migrate v2 single-notebook storage if present
                     const v2Raw = localStorage.getItem(V2_STORAGE_KEY);
                     if (v2Raw) {
                         const v2 = JSON.parse(v2Raw);
@@ -1898,7 +2039,6 @@ Everything we needed was underneath</p>`
                         if (v2.fontFamily) state.fontFamily = v2.fontFamily;
                         if (v2.maxWidth) state.maxWidth = v2.maxWidth;
                     } else {
-                        // Migrate legacy v1 single-script storage if present
                         const legacy = localStorage.getItem(LEGACY_STORAGE_KEY);
                         if (legacy) {
                             const old = JSON.parse(legacy);
@@ -1917,7 +2057,6 @@ Everything we needed was underneath</p>`
                 // Fallback to defaults
             }
 
-            // Ensure at least default notebooks exist on first launch
             if (!Array.isArray(state.notebooks) || state.notebooks.length === 0) {
                 const speechesNb = createNotebookObject('Speeches & Videos', [
                     createPageObject('Tech Keynote Speech', SAMPLE_SCRIPTS.keynote, 55, 36, 1.55),
