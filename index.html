@@ -126,13 +126,15 @@
     <!-- Top Navigation Bar -->
     <header id="topHeader" class="h-14 border-b border-slate-800/80 bg-slate-900/90 backdrop-blur-md px-3 sm:px-5 flex items-center justify-between z-30 shrink-0 transition-all duration-300">
         <!-- Brand & Mode Switcher -->
-        <div class="flex items-center gap-3">
-            <div class="flex items-center gap-2 text-indigo-400 font-bold tracking-tight text-base sm:text-lg">
-                <div class="w-8 h-8 rounded-lg bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center">
-                    <i data-lucide="scroll-text" class="w-4 h-4 text-indigo-400"></i>
-                </div>
-                <span class="hidden sm:inline text-slate-100">Flow<span class="text-indigo-400">Prompt</span></span>
-            </div>
+        <div class="flex items-center gap-2 sm:gap-3">
+            <!-- Notebook Drawer Button -->
+            <button id="btnTogglePages" onclick="togglePagesDrawer()" class="p-2 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 text-slate-200 border border-slate-700/60 transition-colors flex items-center gap-1.5 text-xs sm:text-sm" title="Notebooks & Saved Pages">
+                <i data-lucide="book-open" class="w-4 h-4 text-indigo-400"></i>
+                <span id="activeNotebookBadge" class="hidden md:inline max-w-[110px] truncate text-slate-400 font-normal">General</span>
+                <span class="hidden md:inline text-slate-600">/</span>
+                <span id="activePageBadge" class="max-w-[95px] sm:max-w-[140px] truncate font-medium">Keynote Speech</span>
+                <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-slate-400"></i>
+            </button>
 
             <!-- View Mode Segmented Control -->
             <div class="flex items-center bg-slate-800/90 p-1 rounded-xl border border-slate-700/60" role="tablist">
@@ -181,8 +183,95 @@
     <!-- Main Workspace Area -->
     <main class="flex-1 flex overflow-hidden relative">
 
+        <!-- NOTEBOOK / SAVED PAGES SLIDE-OVER DRAWER -->
+        <div id="pagesDrawerBackdrop" onclick="togglePagesDrawer(false)" class="hidden fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-40 transition-opacity"></div>
+        <aside id="pagesDrawer" class="fixed top-0 left-0 bottom-0 w-80 max-w-[88vw] bg-slate-900 border-r border-slate-800 shadow-2xl z-50 flex flex-col transform -translate-x-full transition-transform duration-250 ease-out">
+            <!-- Drawer Header -->
+            <div class="h-14 px-4 border-b border-slate-800 flex items-center justify-between shrink-0">
+                <div class="flex items-center gap-2 font-semibold text-sm text-white">
+                    <i data-lucide="library" class="w-4 h-4 text-indigo-400"></i>
+                    <span>Notebooks & Pages</span>
+                </div>
+                <button onclick="togglePagesDrawer(false)" class="p-1.5 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white transition">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+
+            <!-- Notebook Selector & Management Bar -->
+            <div class="p-3 bg-slate-950/60 border-b border-slate-800 space-y-2 shrink-0">
+                <div class="flex items-center justify-between text-[11px] text-slate-400">
+                    <span class="font-medium uppercase tracking-wider">Active Notebook</span>
+                    <span id="notebookCountLabel" class="font-mono text-slate-500">1 notebook</span>
+                </div>
+                <div class="flex items-center gap-1.5">
+                    <select id="notebookSelect" onchange="switchNotebook(this.value)" class="flex-1 min-w-0 bg-slate-800 border border-slate-700 text-slate-100 text-xs font-medium rounded-xl px-2.5 py-2 focus:outline-none focus:border-indigo-500 cursor-pointer truncate">
+                    </select>
+                    <button onclick="promptCreateNotebook()" class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-indigo-400 border border-slate-700 transition" title="Create New Notebook">
+                        <i data-lucide="folder-plus" class="w-4 h-4"></i>
+                    </button>
+                    <button onclick="promptRenameNotebook()" class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition" title="Rename Current Notebook">
+                        <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                    </button>
+                    <button id="btnDeleteNotebook" onclick="confirmDeleteNotebook()" class="p-2 rounded-xl bg-slate-800 hover:bg-rose-500/20 text-slate-400 hover:text-rose-400 border border-slate-700 transition" title="Delete Current Notebook">
+                        <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- New Page & Duplicate Actions -->
+            <div class="p-3 border-b border-slate-800/80 flex gap-2 shrink-0">
+                <button onclick="createNewPage()" class="flex-1 py-2 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold flex items-center justify-center gap-1.5 shadow-sm transition active:scale-95">
+                    <i data-lucide="file-plus" class="w-4 h-4"></i>
+                    <span>New Page</span>
+                </button>
+                <button onclick="duplicateCurrentPage()" class="py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700/70 text-xs font-medium flex items-center justify-center gap-1 transition" title="Duplicate Current Page">
+                    <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                </button>
+            </div>
+
+            <!-- Saved Pages List -->
+            <div id="pagesList" class="flex-1 overflow-y-auto p-3 space-y-2">
+                <!-- Populated dynamically via JS -->
+            </div>
+
+            <!-- Share / Export & Import Section -->
+            <div class="p-3 border-t border-slate-800 bg-slate-950/50 space-y-2 shrink-0">
+                <div class="text-[11px] font-medium text-slate-400 flex items-center justify-between">
+                    <span>Share & Backup (.flowprompt.json)</span>
+                    <span id="pageCountLabel" class="font-mono text-indigo-400">1 page</span>
+                </div>
+                <div class="grid grid-cols-3 gap-1.5">
+                    <button onclick="exportCurrentPageFile()" class="py-2 px-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700/70 text-[11px] font-medium flex flex-col items-center justify-center gap-1 transition" title="Export Current Page to Share">
+                        <i data-lucide="share" class="w-3.5 h-3.5 text-indigo-400"></i>
+                        <span>Export Page</span>
+                    </button>
+                    <button onclick="exportCurrentNotebookFile()" class="py-2 px-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700/70 text-[11px] font-medium flex flex-col items-center justify-center gap-1 transition" title="Export Entire Notebook">
+                        <i data-lucide="download" class="w-3.5 h-3.5 text-emerald-400"></i>
+                        <span>Notebook</span>
+                    </button>
+                    <button onclick="triggerImportFile()" class="py-2 px-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700/70 text-[11px] font-medium flex flex-col items-center justify-center gap-1 transition" title="Open / Import Shared File">
+                        <i data-lucide="upload" class="w-3.5 h-3.5 text-amber-400"></i>
+                        <span>Import</span>
+                    </button>
+                </div>
+                <input type="file" id="importFileInput" accept=".json,.flowprompt,.txt" onchange="handleImportFile(event)" class="hidden">
+            </div>
+        </aside>
+
         <!-- LEFT / EDITOR PANE -->
         <section id="editorPane" class="hidden flex-col h-full bg-slate-900 border-r border-slate-800 transition-all duration-200 w-full">
+            <!-- Page Title Bar inside Editor -->
+            <div class="px-3 sm:px-5 py-2.5 border-b border-slate-800/80 bg-slate-900 flex items-center justify-between gap-2 shrink-0">
+                <div class="flex items-center gap-2 flex-1 min-w-0">
+                    <i data-lucide="file-text" class="w-4 h-4 text-indigo-400 shrink-0"></i>
+                    <input type="text" id="pageTitleInput" placeholder="Untitled Page..." oninput="renameActivePage(this.value)" class="w-full bg-transparent text-sm sm:text-base font-semibold text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-indigo-500/50 rounded-lg px-2 py-1">
+                </div>
+                <button onclick="manualSaveCurrentPage()" class="px-2.5 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 text-xs font-medium flex items-center gap-1.5 shrink-0 transition" title="Save Page & Speed">
+                    <i data-lucide="check" class="w-3.5 h-3.5"></i>
+                    <span id="saveStatusLabel">Saved</span>
+                </button>
+            </div>
+
             <!-- Rich Text & Script Toolbar -->
             <div class="px-3 sm:px-4 py-2 border-b border-slate-800 bg-slate-900/95 flex flex-wrap items-center justify-between gap-2 shrink-0">
                 <!-- Formatting Tools -->
@@ -245,16 +334,18 @@
         <section id="prompterPane" class="flex-1 relative h-full overflow-hidden flex flex-col transition-colors duration-300 bg-slate-950 text-slate-100">
             
             <!-- Optional Center Eye-Line Reading Guide -->
-            <div id="readingGuide" class="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 z-20 flex items-center justify-between px-2 sm:px-6 transition-opacity duration-200">
-                <!-- Left Marker -->
-                <div class="flex items-center gap-1 text-indigo-500">
-                    <div class="w-0 h-0 border-t-[8px] border-t-transparent border-b-[8px] border-b-transparent border-l-[12px] border-l-indigo-500"></div>
-                </div>
-                <!-- Translucent Highlight Band -->
-                <div id="readingGuideBand" class="flex-1 h-16 sm:h-20 mx-2 rounded-xl border-y border-indigo-500/30 bg-indigo-500/5 backdrop-blur-[0.5px]"></div>
-                <!-- Right Marker -->
-                <div class="flex items-center gap-1 text-indigo-500">
-                    <div class="w-0 h-0 border-t-[8px] border-t-transparent border-b-[8px] border-b-transparent border-r-[12px] border-r-indigo-500"></div>
+            <div id="readingGuide" class="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 z-20 flex items-center justify-center px-2 sm:px-6 transition-opacity duration-200">
+                <div id="readingGuideInner" class="flex items-center justify-between w-full transition-all duration-200" style="max-width: 820px;">
+                    <!-- Left Marker -->
+                    <div class="flex items-center gap-1 text-indigo-500 shrink-0">
+                        <div id="guideArrowLeft" class="w-0 h-0 border-t-[8px] border-t-transparent border-b-[8px] border-b-transparent border-l-[12px] border-l-indigo-500 transition-all duration-150"></div>
+                    </div>
+                    <!-- Translucent Highlight Band -->
+                    <div id="readingGuideBand" class="flex-1 mx-2 rounded-xl border-y border-indigo-500/35 bg-indigo-500/5 backdrop-blur-[0.5px] transition-all duration-150" style="height: 68px;"></div>
+                    <!-- Right Marker -->
+                    <div class="flex items-center gap-1 text-indigo-500 shrink-0">
+                        <div id="guideArrowRight" class="w-0 h-0 border-t-[8px] border-t-transparent border-b-[8px] border-b-transparent border-r-[12px] border-r-indigo-500 transition-all duration-150"></div>
+                    </div>
                 </div>
             </div>
 
@@ -457,10 +548,11 @@
     <div id="customModal" class="hidden fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
         <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-sm w-full p-5 shadow-2xl">
             <h4 id="modalTitle" class="text-base font-semibold text-white mb-1.5">Clear Script?</h4>
-            <p id="modalMessage" class="text-sm text-slate-400 mb-5">This will erase all text currently in the editor. This action cannot be undone.</p>
+            <p id="modalMessage" class="text-sm text-slate-400 mb-4">This will erase all text currently in the editor. This action cannot be undone.</p>
+            <input type="text" id="modalTextInput" class="hidden w-full mb-4 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500" placeholder="Enter name...">
             <div class="flex justify-end gap-2">
                 <button onclick="closeModal()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium transition">Cancel</button>
-                <button id="modalConfirmBtn" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold transition">Clear All</button>
+                <button id="modalConfirmBtn" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold transition">Confirm</button>
             </div>
         </div>
     </div>
@@ -523,9 +615,35 @@ Everything we needed was underneath</p>`
         // APPLICATION STATE
         // ==========================================
         const BASE_SPEED_1X = 55; // pixels per second at 1.0x
-        const STORAGE_KEY = 'flowprompt_state_v1';
+        const STORAGE_KEY = 'flowprompt_notebooks_v3';
+        const V2_STORAGE_KEY = 'flowprompt_notebook_v2';
+        const LEGACY_STORAGE_KEY = 'flowprompt_state_v1';
+
+        function createPageObject(title, content, speed = 55, fontSize = 36, lineHeight = 1.55) {
+            return {
+                id: 'page_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+                title: title || 'Untitled Page',
+                content: content || '<p></p>',
+                speed: speed,
+                fontSize: fontSize,
+                lineHeight: lineHeight,
+                updatedAt: Date.now()
+            };
+        }
+
+        function createNotebookObject(name, pages = []) {
+            return {
+                id: 'nb_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+                name: name || 'My Notebook',
+                pages: pages.length > 0 ? pages : [createPageObject('Untitled Page 1', '<p></p>')],
+                updatedAt: Date.now()
+            };
+        }
 
         const state = {
+            notebooks: [],
+            activeNotebookId: null,
+            activePageId: null,
             content: SAMPLE_SCRIPTS.keynote,
             viewMode: 'prompter', // 'edit' | 'split' | 'prompter'
             isPlaying: false,
@@ -551,10 +669,25 @@ Everything we needed was underneath</p>`
             editorPane: document.getElementById('editorPane'),
             prompterPane: document.getElementById('prompterPane'),
             richEditor: document.getElementById('richEditor'),
+            pageTitleInput: document.getElementById('pageTitleInput'),
+            activeNotebookBadge: document.getElementById('activeNotebookBadge'),
+            activePageBadge: document.getElementById('activePageBadge'),
+            saveStatusLabel: document.getElementById('saveStatusLabel'),
+            pagesDrawer: document.getElementById('pagesDrawer'),
+            pagesDrawerBackdrop: document.getElementById('pagesDrawerBackdrop'),
+            notebookSelect: document.getElementById('notebookSelect'),
+            notebookCountLabel: document.getElementById('notebookCountLabel'),
+            btnDeleteNotebook: document.getElementById('btnDeleteNotebook'),
+            pagesList: document.getElementById('pagesList'),
+            pageCountLabel: document.getElementById('pageCountLabel'),
             prompterScroller: document.getElementById('prompterScroller'),
             prompterContentWrapper: document.getElementById('prompterContentWrapper'),
             prompterContent: document.getElementById('prompterContent'),
             readingGuide: document.getElementById('readingGuide'),
+            readingGuideInner: document.getElementById('readingGuideInner'),
+            readingGuideBand: document.getElementById('readingGuideBand'),
+            guideArrowLeft: document.getElementById('guideArrowLeft'),
+            guideArrowRight: document.getElementById('guideArrowRight'),
             topVignette: document.getElementById('topVignette'),
             bottomVignette: document.getElementById('bottomVignette'),
             btnPlayPause: document.getElementById('btnPlayPause'),
@@ -584,9 +717,11 @@ Everything we needed was underneath</p>`
             loadStateFromStorage();
             lucide.createIcons();
 
-            // Populate editor & prompter
-            el.richEditor.innerHTML = state.content;
-            syncContentToPrompter();
+            // Load active page into editor & prompter
+            const activePage = getActivePage();
+            if (activePage) {
+                loadPageIntoWorkspace(activePage, false);
+            }
 
             // Apply saved UI & Display preferences
             setTheme(state.theme);
@@ -594,12 +729,14 @@ Everything we needed was underneath</p>`
             applyDisplayControlsToDOM();
             setSpeed(state.speed, false);
             setViewMode(state.viewMode);
+            renderPagesList();
 
-            // Sync editor typing in real time
+            // Sync editor typing in real time & persist to active page
             el.richEditor.addEventListener('input', () => {
                 state.content = el.richEditor.innerHTML;
                 syncContentToPrompter();
-                saveStateToStorage();
+                syncCurrentStateToActivePage();
+                markSavedStatus('Saved');
             });
 
             // Handle manual user scroll (wheel, touch, scrollbar drag) without breaking autoscroll loop
@@ -799,7 +936,9 @@ Everything we needed was underneath</p>`
             });
 
             updateProgressAndStats();
-            if (persist) saveStateToStorage();
+            if (persist) {
+                syncCurrentStateToActivePage();
+            }
         }
 
         function adjustSpeed(delta) {
@@ -860,7 +999,7 @@ Everything we needed was underneath</p>`
             document.execCommand(command, false, null);
             state.content = el.richEditor.innerHTML;
             syncContentToPrompter();
-            saveStateToStorage();
+            syncCurrentStateToActivePage();
         }
 
         function execBlock(tag) {
@@ -868,7 +1007,7 @@ Everything we needed was underneath</p>`
             document.execCommand('formatBlock', false, tag);
             state.content = el.richEditor.innerHTML;
             syncContentToPrompter();
-            saveStateToStorage();
+            syncCurrentStateToActivePage();
         }
 
         function insertPauseCue() {
@@ -877,32 +1016,79 @@ Everything we needed was underneath</p>`
             document.execCommand('insertHTML', false, cueHTML);
             state.content = el.richEditor.innerHTML;
             syncContentToPrompter();
-            saveStateToStorage();
+            syncCurrentStateToActivePage();
         }
 
         function loadSampleScript(key) {
             if (!key || !SAMPLE_SCRIPTS[key]) return;
-            state.content = SAMPLE_SCRIPTS[key];
-            el.richEditor.innerHTML = state.content;
-            syncContentToPrompter();
-            resetScroll(false);
-            saveStateToStorage();
+            const activeNb = getActiveNotebook();
+            if (!activeNb) return;
+            const titles = {
+                keynote: 'Tech Keynote Speech',
+                youtube: 'YouTube Video Intro',
+                article: 'Deep Reading Essay',
+                lyrics: 'Midnight Highway (Lyrics)'
+            };
+            const newPage = createPageObject(titles[key] || 'Sample Script', SAMPLE_SCRIPTS[key], state.speed, state.fontSize, state.lineHeight);
+            activeNb.pages.unshift(newPage);
+            state.activePageId = newPage.id;
+            loadPageIntoWorkspace(newPage, true);
+            renderPagesList();
             document.getElementById('sampleSelect').value = '';
-            showToast('Sample script loaded');
+            showToast(`Added "${newPage.title}" to ${activeNb.name}`);
         }
 
         function confirmClearText() {
+            openConfirmModal({
+                title: 'Clear Page Content?',
+                message: 'This will erase all text on the current page. Your other saved pages will remain untouched.',
+                confirmLabel: 'Clear Page',
+                confirmClass: 'bg-rose-600 hover:bg-rose-500',
+                onConfirm: () => {
+                    state.content = '<p></p>';
+                    el.richEditor.innerHTML = '';
+                    syncContentToPrompter();
+                    resetScroll(false);
+                    syncCurrentStateToActivePage();
+                    showToast('Page content cleared');
+                }
+            });
+        }
+
+        function openConfirmModal({ title, message, confirmLabel = 'Confirm', confirmClass = 'bg-indigo-600 hover:bg-indigo-500', showInput = false, defaultValue = '', placeholder = '', onConfirm }) {
             const modal = document.getElementById('customModal');
             const confirmBtn = document.getElementById('modalConfirmBtn');
+            const inputEl = document.getElementById('modalTextInput');
+
+            document.getElementById('modalTitle').textContent = title;
+            document.getElementById('modalMessage').textContent = message;
+            confirmBtn.textContent = confirmLabel;
+            confirmBtn.className = `px-4 py-2 rounded-xl text-white text-xs font-semibold transition ${confirmClass}`;
+
+            if (showInput) {
+                inputEl.classList.remove('hidden');
+                inputEl.value = defaultValue;
+                inputEl.placeholder = placeholder;
+                setTimeout(() => {
+                    inputEl.focus();
+                    inputEl.select();
+                }, 40);
+                inputEl.onkeydown = (e) => {
+                    if (e.key === 'Enter') {
+                        e.preventDefault();
+                        confirmBtn.click();
+                    }
+                };
+            } else {
+                inputEl.classList.add('hidden');
+                inputEl.onkeydown = null;
+            }
+
             modal.classList.remove('hidden');
             confirmBtn.onclick = () => {
-                state.content = '<p></p>';
-                el.richEditor.innerHTML = '';
-                syncContentToPrompter();
-                resetScroll(false);
-                saveStateToStorage();
+                const val = inputEl.value;
                 closeModal();
-                showToast('Editor cleared');
+                if (onConfirm) onConfirm(val);
             };
         }
 
@@ -917,32 +1103,483 @@ Everything we needed was underneath</p>`
         }
 
         // ==========================================
-        // PROGRESS, WPM & TIME REMAINING METRICS
+        // MULTI-NOTEBOOK & PAGE MANAGEMENT
         // ==========================================
-        function updateProgressAndStats() {
-            const plainText = (el.prompterContent.innerText || '').trim();
-            const words = plainText ? plainText.split(/\s+/).length : 0;
-            el.statWords.textContent = `${words} word${words === 1 ? '' : 's'}`;
+        function getActiveNotebook() {
+            return state.notebooks.find(nb => nb.id === state.activeNotebookId) || state.notebooks[0] || null;
+        }
 
-            const scrollTop = el.prompterScroller.scrollTop;
-            const maxScroll = Math.max(1, el.prompterScroller.scrollHeight - el.prompterScroller.clientHeight);
-            const pct = Math.min(100, Math.max(0, Math.round((scrollTop / maxScroll) * 100)));
+        function getActivePage() {
+            const nb = getActiveNotebook();
+            if (!nb || !Array.isArray(nb.pages)) return null;
+            return nb.pages.find(p => p.id === state.activePageId) || nb.pages[0] || null;
+        }
 
-            el.progressBarFill.style.width = `${pct}%`;
-            el.progressPercent.textContent = `${pct}%`;
+        function togglePagesDrawer(forceState) {
+            const isOpen = !el.pagesDrawer.classList.contains('-translate-x-full');
+            const shouldOpen = typeof forceState === 'boolean' ? forceState : !isOpen;
 
-            // Remaining distance & time estimate
-            const remainingPx = Math.max(0, maxScroll - scrollTop);
-            const remainingSeconds = Math.ceil(remainingPx / Math.max(1, state.speed));
-            const mins = Math.floor(remainingSeconds / 60);
-            const secs = remainingSeconds % 60;
-            el.statTimeLeft.textContent = `${mins}:${secs.toString().padStart(2, '0')} left`;
+            if (shouldOpen) {
+                renderPagesList();
+                el.pagesDrawerBackdrop.classList.remove('hidden');
+                el.pagesDrawer.classList.remove('-translate-x-full');
+            } else {
+                el.pagesDrawerBackdrop.classList.add('hidden');
+                el.pagesDrawer.classList.add('-translate-x-full');
+            }
+        }
 
-            // Estimate WPM based on total content height and current px/sec speed
-            const contentHeight = Math.max(100, el.prompterContent.offsetHeight);
-            const totalSecondsForContent = contentHeight / Math.max(1, state.speed);
-            const estimatedWPM = words > 0 ? Math.round((words / totalSecondsForContent) * 60) : Math.round(state.speed * 2.35);
-            el.wpmEstimate.textContent = `~${Math.min(999, estimatedWPM)} WPM`;
+        function promptCreateNotebook() {
+            openConfirmModal({
+                title: 'New Notebook',
+                message: 'Create a separate notebook to organize songs, speeches, or video scripts.',
+                confirmLabel: 'Create Notebook',
+                confirmClass: 'bg-indigo-600 hover:bg-indigo-500',
+                showInput: true,
+                defaultValue: `Notebook ${state.notebooks.length + 1}`,
+                placeholder: 'e.g., Acoustic Setlist, YouTube Scripts...',
+                onConfirm: (name) => {
+                    const cleanName = (name || '').trim() || `Notebook ${state.notebooks.length + 1}`;
+                    const firstPage = createPageObject('Untitled Page 1', '<p></p>', 55, 36, 1.55);
+                    const newNb = createNotebookObject(cleanName, [firstPage]);
+                    state.notebooks.unshift(newNb);
+                    state.activeNotebookId = newNb.id;
+                    state.activePageId = firstPage.id;
+                    loadPageIntoWorkspace(firstPage, true);
+                    renderPagesList();
+                    showToast(`Created notebook "${cleanName}"`);
+                }
+            });
+        }
+
+        function promptRenameNotebook() {
+            const nb = getActiveNotebook();
+            if (!nb) return;
+            openConfirmModal({
+                title: 'Rename Notebook',
+                message: 'Enter a new name for this notebook.',
+                confirmLabel: 'Save Name',
+                confirmClass: 'bg-indigo-600 hover:bg-indigo-500',
+                showInput: true,
+                defaultValue: nb.name,
+                placeholder: 'Notebook name...',
+                onConfirm: (name) => {
+                    const cleanName = (name || '').trim();
+                    if (!cleanName) return;
+                    nb.name = cleanName;
+                    nb.updatedAt = Date.now();
+                    el.activeNotebookBadge.textContent = cleanName;
+                    saveStateToStorage();
+                    renderPagesList();
+                    showToast('Notebook renamed');
+                }
+            });
+        }
+
+        function confirmDeleteNotebook() {
+            if (state.notebooks.length <= 1) {
+                showToast('At least one notebook is required');
+                return;
+            }
+            const nb = getActiveNotebook();
+            if (!nb) return;
+
+            openConfirmModal({
+                title: 'Delete Entire Notebook?',
+                message: `This will permanently delete "${nb.name}" and all ${nb.pages.length} page(s) inside it.`,
+                confirmLabel: 'Delete Notebook',
+                confirmClass: 'bg-rose-600 hover:bg-rose-500',
+                onConfirm: () => {
+                    state.notebooks = state.notebooks.filter(item => item.id !== nb.id);
+                    const nextNb = state.notebooks[0];
+                    state.activeNotebookId = nextNb.id;
+                    state.activePageId = nextNb.pages[0].id;
+                    loadPageIntoWorkspace(nextNb.pages[0], true);
+                    renderPagesList();
+                    showToast(`Deleted "${nb.name}"`);
+                }
+            });
+        }
+
+        function switchNotebook(notebookId) {
+            const targetNb = state.notebooks.find(nb => nb.id === notebookId);
+            if (!targetNb || targetNb.id === state.activeNotebookId) return;
+
+            pauseScroll();
+            cancelCountdown();
+            state.activeNotebookId = targetNb.id;
+            if (!targetNb.pages || targetNb.pages.length === 0) {
+                targetNb.pages = [createPageObject('Untitled Page 1', '<p></p>')];
+            }
+            state.activePageId = targetNb.pages[0].id;
+            loadPageIntoWorkspace(targetNb.pages[0], true);
+            renderPagesList();
+            showToast(`Switched to "${targetNb.name}"`);
+        }
+
+        function createNewPage() {
+            const nb = getActiveNotebook();
+            if (!nb) return;
+            pauseScroll();
+            const count = nb.pages.length + 1;
+            const newPage = createPageObject(
+                `Untitled Page ${count}`,
+                '<p></p>',
+                state.speed,
+                state.fontSize,
+                state.lineHeight
+            );
+            nb.pages.unshift(newPage);
+            state.activePageId = newPage.id;
+            loadPageIntoWorkspace(newPage, true);
+            renderPagesList();
+            togglePagesDrawer(false);
+            setViewMode('edit');
+            setTimeout(() => {
+                el.pageTitleInput.focus();
+                el.pageTitleInput.select();
+            }, 80);
+            showToast('Created new page');
+        }
+
+        function duplicateCurrentPage() {
+            const nb = getActiveNotebook();
+            const current = getActivePage();
+            if (!nb || !current) return;
+            pauseScroll();
+            const copy = createPageObject(
+                `${current.title} (Copy)`,
+                current.content,
+                current.speed,
+                current.fontSize,
+                current.lineHeight
+            );
+            nb.pages.unshift(copy);
+            state.activePageId = copy.id;
+            loadPageIntoWorkspace(copy, true);
+            renderPagesList();
+            showToast('Page duplicated');
+        }
+
+        function switchToPage(pageId) {
+            const nb = getActiveNotebook();
+            if (!nb) return;
+            if (pageId === state.activePageId) {
+                togglePagesDrawer(false);
+                return;
+            }
+            const target = nb.pages.find(p => p.id === pageId);
+            if (!target) return;
+
+            pauseScroll();
+            cancelCountdown();
+            state.activePageId = target.id;
+            loadPageIntoWorkspace(target, true);
+            renderPagesList();
+            togglePagesDrawer(false);
+            showToast(`Loaded "${target.title}"`);
+        }
+
+        function deletePage(pageId, event) {
+            if (event) event.stopPropagation();
+            const nb = getActiveNotebook();
+            if (!nb) return;
+            if (nb.pages.length <= 1) {
+                showToast('Cannot delete the only page in a notebook');
+                return;
+            }
+
+            const target = nb.pages.find(p => p.id === pageId);
+            openConfirmModal({
+                title: 'Delete Saved Page?',
+                message: `Are you sure you want to delete "${target ? target.title : 'this page'}" from "${nb.name}"?`,
+                confirmLabel: 'Delete',
+                confirmClass: 'bg-rose-600 hover:bg-rose-500',
+                onConfirm: () => {
+                    nb.pages = nb.pages.filter(p => p.id !== pageId);
+                    if (state.activePageId === pageId) {
+                        state.activePageId = nb.pages[0].id;
+                        loadPageIntoWorkspace(nb.pages[0], false);
+                    }
+                    saveStateToStorage();
+                    renderPagesList();
+                    showToast('Page deleted');
+                }
+            });
+        }
+
+        function renameActivePage(newTitle) {
+            const active = getActivePage();
+            if (!active) return;
+            active.title = newTitle.trim() || 'Untitled Page';
+            active.updatedAt = Date.now();
+            el.activePageBadge.textContent = active.title;
+            saveStateToStorage();
+            markSavedStatus('Saved');
+        }
+
+        function manualSaveCurrentPage() {
+            syncCurrentStateToActivePage();
+            markSavedStatus('Saved!');
+            showToast('Page formatting & speed saved');
+        }
+
+        function markSavedStatus(label) {
+            if (!el.saveStatusLabel) return;
+            el.saveStatusLabel.textContent = label;
+        }
+
+        function loadPageIntoWorkspace(page, persist = true) {
+            const nb = getActiveNotebook();
+            state.content = page.content;
+            state.speed = page.speed || 55;
+            if (page.fontSize) state.fontSize = page.fontSize;
+            if (page.lineHeight) state.lineHeight = page.lineHeight;
+
+            el.richEditor.innerHTML = state.content;
+            el.pageTitleInput.value = page.title;
+            el.activePageBadge.textContent = page.title;
+            if (nb && el.activeNotebookBadge) {
+                el.activeNotebookBadge.textContent = nb.name;
+            }
+
+            syncContentToPrompter();
+            applyDisplayControlsToDOM();
+            setSpeed(state.speed, false);
+            resetScroll(false);
+
+            if (persist) saveStateToStorage();
+        }
+
+        function syncCurrentStateToActivePage() {
+            const active = getActivePage();
+            if (!active) return;
+            active.content = state.content;
+            active.speed = state.speed;
+            active.fontSize = state.fontSize;
+            active.lineHeight = state.lineHeight;
+            active.updatedAt = Date.now();
+            saveStateToStorage();
+        }
+
+        function renderPagesList() {
+            const nb = getActiveNotebook();
+            if (!nb || !el.pagesList) return;
+
+            // Update notebook selector dropdown
+            if (el.notebookSelect) {
+                el.notebookSelect.innerHTML = state.notebooks.map(item => `
+                    <option value="${item.id}" ${item.id === nb.id ? 'selected' : ''}>
+                        ${escapeHtml(item.name)} (${item.pages.length})
+                    </option>
+                `).join('');
+            }
+            if (el.notebookCountLabel) {
+                el.notebookCountLabel.textContent = `${state.notebooks.length} notebook${state.notebooks.length === 1 ? '' : 's'}`;
+            }
+            if (el.btnDeleteNotebook) {
+                el.btnDeleteNotebook.disabled = state.notebooks.length <= 1;
+                el.btnDeleteNotebook.classList.toggle('opacity-40', state.notebooks.length <= 1);
+            }
+
+            el.pageCountLabel.textContent = `${nb.pages.length} page${nb.pages.length === 1 ? '' : 's'}`;
+
+            el.pagesList.innerHTML = nb.pages.map(page => {
+                const isActive = page.id === state.activePageId;
+                const tempDiv = document.createElement('div');
+                tempDiv.innerHTML = page.content;
+                const snippet = (tempDiv.textContent || '').trim().slice(0, 65) || 'Empty page...';
+
+                return `
+                    <div onclick="switchToPage('${page.id}')" class="group p-3 rounded-xl border cursor-pointer transition-all ${
+                        isActive
+                            ? 'bg-indigo-500/15 border-indigo-500/60 shadow-sm'
+                            : 'bg-slate-800/40 hover:bg-slate-800/80 border-slate-800 hover:border-slate-700'
+                    }">
+                        <div class="flex items-start justify-between gap-2">
+                            <div class="min-w-0 flex-1">
+                                <div class="flex items-center gap-1.5">
+                                    ${isActive ? '<span class="w-2 h-2 rounded-full bg-indigo-400 shrink-0"></span>' : ''}
+                                    <h4 class="text-xs sm:text-sm font-semibold truncate ${isActive ? 'text-white' : 'text-slate-200'}">
+                                        ${escapeHtml(page.title)}
+                                    </h4>
+                                </div>
+                                <p class="text-[11px] text-slate-400 truncate mt-1">${escapeHtml(snippet)}</p>
+                            </div>
+                            ${nb.pages.length > 1 ? `
+                                <button onclick="deletePage('${page.id}', event)" class="opacity-70 sm:opacity-0 group-hover:opacity-100 p-1.5 rounded-lg hover:bg-rose-500/20 text-slate-400 hover:text-rose-400 transition" title="Delete Page">
+                                    <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                                </button>
+                            ` : ''}
+                        </div>
+                        <div class="flex items-center gap-2 mt-2 text-[10px] font-mono text-slate-400">
+                            <span class="px-1.5 py-0.5 rounded bg-slate-900/80 border border-slate-700/60 text-indigo-300">
+                                ${page.speed} px/s
+                            </span>
+                            <span class="px-1.5 py-0.5 rounded bg-slate-900/80 border border-slate-700/60">
+                                ${page.fontSize || 36}px
+                            </span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            lucide.createIcons();
+        }
+
+        // ==========================================
+        // EXPORT & IMPORT SHARING (.flowprompt.json)
+        // ==========================================
+        function slugifyFilename(name) {
+            return (name || 'flowprompt-export')
+                .toLowerCase()
+                .replace(/[^a-z0-9]+/g, '-')
+                .replace(/^-+|-+$/g, '') || 'flowprompt-export';
+        }
+
+        function downloadJsonFile(payload, filename) {
+            const jsonStr = JSON.stringify(payload, null, 2);
+            const blob = new Blob([jsonStr], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        }
+
+        function exportCurrentPageFile() {
+            syncCurrentStateToActivePage();
+            const page = getActivePage();
+            if (!page) return;
+
+            const payload = {
+                app: 'FlowPrompt',
+                version: 3,
+                type: 'page',
+                exportedAt: new Date().toISOString(),
+                page: {
+                    title: page.title,
+                    content: page.content,
+                    speed: page.speed,
+                    fontSize: page.fontSize,
+                    lineHeight: page.lineHeight
+                }
+            };
+
+            downloadJsonFile(payload, `${slugifyFilename(page.title)}.flowprompt.json`);
+            showToast(`Exported "${page.title}"`);
+        }
+
+        function exportCurrentNotebookFile() {
+            syncCurrentStateToActivePage();
+            const nb = getActiveNotebook();
+            if (!nb) return;
+
+            const payload = {
+                app: 'FlowPrompt',
+                version: 3,
+                type: 'notebook',
+                exportedAt: new Date().toISOString(),
+                notebook: {
+                    name: nb.name,
+                    pages: nb.pages.map(p => ({
+                        title: p.title,
+                        content: p.content,
+                        speed: p.speed,
+                        fontSize: p.fontSize,
+                        lineHeight: p.lineHeight
+                    }))
+                }
+            };
+
+            downloadJsonFile(payload, `${slugifyFilename(nb.name)}-notebook.flowprompt.json`);
+            showToast(`Exported notebook "${nb.name}"`);
+        }
+
+        function triggerImportFile() {
+            const input = document.getElementById('importFileInput');
+            if (input) {
+                input.value = '';
+                input.click();
+            }
+        }
+
+        function handleImportFile(event) {
+            const file = event.target.files && event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const rawText = e.target.result;
+                try {
+                    const parsed = JSON.parse(rawText);
+
+                    // Case 1: Exported Single Page
+                    if (parsed && parsed.type === 'page' && parsed.page) {
+                        const nb = getActiveNotebook();
+                        const importedPage = createPageObject(
+                            parsed.page.title || file.name.replace(/\.[^/.]+$/, ''),
+                            parsed.page.content || '<p></p>',
+                            parsed.page.speed || 55,
+                            parsed.page.fontSize || 36,
+                            parsed.page.lineHeight || 1.55
+                        );
+                        nb.pages.unshift(importedPage);
+                        state.activePageId = importedPage.id;
+                        loadPageIntoWorkspace(importedPage, true);
+                        renderPagesList();
+                        togglePagesDrawer(false);
+                        showToast(`Imported page "${importedPage.title}"`);
+                        return;
+                    }
+
+                    // Case 2: Exported Full Notebook
+                    if (parsed && parsed.type === 'notebook' && parsed.notebook && Array.isArray(parsed.notebook.pages)) {
+                        const importedPages = parsed.notebook.pages.map(p =>
+                            createPageObject(
+                                p.title || 'Untitled Page',
+                                p.content || '<p></p>',
+                                p.speed || 55,
+                                p.fontSize || 36,
+                                p.lineHeight || 1.55
+                            )
+                        );
+                        const newNb = createNotebookObject(
+                            parsed.notebook.name || file.name.replace(/\.[^/.]+$/, ''),
+                            importedPages
+                        );
+                        state.notebooks.unshift(newNb);
+                        state.activeNotebookId = newNb.id;
+                        state.activePageId = newNb.pages[0].id;
+                        loadPageIntoWorkspace(newNb.pages[0], true);
+                        renderPagesList();
+                        togglePagesDrawer(false);
+                        showToast(`Imported notebook "${newNb.name}" (${newNb.pages.length} pages)`);
+                        return;
+                    }
+
+                    throw new Error('Unrecognized JSON format');
+                } catch (err) {
+                    // Fallback: treat plain .txt file as a new script page
+                    const nb = getActiveNotebook();
+                    const escapedParagraphs = String(rawText)
+                        .split(/\r?\n\r?\n/)
+                        .map(block => `<p>${escapeHtml(block).replace(/\r?\n/g, '<br>')}</p>`)
+                        .join('');
+                    const titleFromFile = file.name.replace(/\.[^/.]+$/, '') || 'Imported Text';
+                    const textPage = createPageObject(titleFromFile, escapedParagraphs || '<p></p>', state.speed, state.fontSize, state.lineHeight);
+                    nb.pages.unshift(textPage);
+                    state.activePageId = textPage.id;
+                    loadPageIntoWorkspace(textPage, true);
+                    renderPagesList();
+                    togglePagesDrawer(false);
+                    showToast(`Imported text as "${titleFromFile}"`);
+                }
+            };
+            reader.readAsText(file);
         }
 
         // ==========================================
@@ -1016,7 +1653,7 @@ Everything we needed was underneath</p>`
 
             applyDisplayControlsToDOM();
             updateProgressAndStats();
-            saveStateToStorage();
+            syncCurrentStateToActivePage();
         }
 
         function applyDisplayControlsToDOM() {
@@ -1035,10 +1672,88 @@ Everything we needed was underneath</p>`
             document.getElementById('chkReadingGuide').checked = state.showGuide;
             el.readingGuide.classList.toggle('opacity-0', !state.showGuide);
 
+            // Auto-adjust Eye-Line Reading Guide width & height proportionally to text container & font size
+            updateReadingGuideDimensions();
+
             document.getElementById('chkMirrorMode').checked = state.mirrorMode;
             el.prompterContentWrapper.classList.toggle('mirror-horizontal', state.mirrorMode);
 
             document.getElementById('chkCountdown').checked = state.useCountdown;
+        }
+
+        function updateReadingGuideDimensions() {
+            if (!el.readingGuideInner || !el.readingGuideBand) return;
+
+            // Width matches text column width plus comfortable padding for left/right pointer arrows
+            const guideWidth = state.maxWidth + 44;
+            el.readingGuideInner.style.maxWidth = `${guideWidth}px`;
+
+            // Height scales dynamically with font size and line height (~1.45 lines tall)
+            const singleLinePx = state.fontSize * state.lineHeight;
+            const bandHeight = Math.max(36, Math.round(singleLinePx * 1.35));
+            el.readingGuideBand.style.height = `${bandHeight}px`;
+
+            // Pointer arrow size scales subtly with font size (between 6px and 14px half-height)
+            const arrowHalf = Math.max(6, Math.min(14, Math.round(state.fontSize * 0.22)));
+            const arrowLen = Math.round(arrowHalf * 1.45);
+
+            if (el.guideArrowLeft && el.guideArrowRight) {
+                el.guideArrowLeft.style.borderTopWidth = `${arrowHalf}px`;
+                el.guideArrowLeft.style.borderBottomWidth = `${arrowHalf}px`;
+                el.guideArrowLeft.style.borderLeftWidth = `${arrowLen}px`;
+
+                el.guideArrowRight.style.borderTopWidth = `${arrowHalf}px`;
+                el.guideArrowRight.style.borderBottomWidth = `${arrowHalf}px`;
+                el.guideArrowRight.style.borderRightWidth = `${arrowLen}px`;
+            }
+        }
+
+        // ==========================================
+        // PROGRESS, WPM & TIME REMAINING METRICS
+        // ==========================================
+        function updateProgressAndStats() {
+            const scroller = el.prompterScroller;
+            if (!scroller) return;
+
+            const maxScroll = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+            const currentScroll = Math.max(0, Math.min(maxScroll, scroller.scrollTop));
+            const ratio = maxScroll > 0 ? currentScroll / maxScroll : 0;
+            const pct = Math.round(ratio * 100);
+
+            if (el.progressBarFill) el.progressBarFill.style.width = `${pct}%`;
+            if (el.progressPercent) el.progressPercent.textContent = `${pct}%`;
+
+            // Word count & WPM estimation
+            const text = (el.prompterContent.textContent || '').trim();
+            const words = text ? text.split(/\s+/).filter(Boolean).length : 0;
+            if (el.statWords) {
+                el.statWords.textContent = `${words} word${words === 1 ? '' : 's'}`;
+            }
+
+            // Estimate WPM based on content pixel height vs current px/sec speed
+            const contentHeight = Math.max(1, el.prompterContent.offsetHeight);
+            const totalDurationSec = contentHeight / Math.max(1, state.speed);
+            const estWpm = words > 0 ? Math.round((words / totalDurationSec) * 60) : 0;
+            if (el.wpmEstimate) {
+                el.wpmEstimate.textContent = estWpm > 0 ? `~${estWpm} WPM` : '0 WPM';
+            }
+
+            // Remaining scroll time
+            const remainingPx = Math.max(0, maxScroll - currentScroll);
+            const remainingSec = Math.ceil(remainingPx / Math.max(1, state.speed));
+            const mins = Math.floor(remainingSec / 60);
+            const secs = remainingSec % 60;
+            if (el.statTimeLeft) {
+                el.statTimeLeft.textContent = `${mins}:${secs.toString().padStart(2, '0')} left`;
+            }
+        }
+
+        function escapeHtml(str) {
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
         }
 
         // ==========================================
@@ -1126,13 +1841,12 @@ Everything we needed was underneath</p>`
         function saveStateToStorage() {
             try {
                 const payload = {
-                    content: state.content,
+                    notebooks: state.notebooks,
+                    activeNotebookId: state.activeNotebookId,
+                    activePageId: state.activePageId,
                     viewMode: state.viewMode,
-                    speed: state.speed,
                     theme: state.theme,
                     fontFamily: state.fontFamily,
-                    fontSize: state.fontSize,
-                    lineHeight: state.lineHeight,
                     maxWidth: state.maxWidth,
                     showGuide: state.showGuide,
                     mirrorMode: state.mirrorMode,
@@ -1150,9 +1864,51 @@ Everything we needed was underneath</p>`
                 if (saved) {
                     const parsed = JSON.parse(saved);
                     Object.assign(state, parsed);
+                } else {
+                    // Migrate v2 single-notebook storage if present
+                    const v2Raw = localStorage.getItem(V2_STORAGE_KEY);
+                    if (v2Raw) {
+                        const v2 = JSON.parse(v2Raw);
+                        const migratedNb = createNotebookObject('General Notebook', Array.isArray(v2.pages) ? v2.pages : []);
+                        state.notebooks = [migratedNb];
+                        state.activeNotebookId = migratedNb.id;
+                        state.activePageId = v2.activePageId || migratedNb.pages[0].id;
+                        if (v2.theme) state.theme = v2.theme;
+                        if (v2.fontFamily) state.fontFamily = v2.fontFamily;
+                        if (v2.maxWidth) state.maxWidth = v2.maxWidth;
+                    } else {
+                        // Migrate legacy v1 single-script storage if present
+                        const legacy = localStorage.getItem(LEGACY_STORAGE_KEY);
+                        if (legacy) {
+                            const old = JSON.parse(legacy);
+                            const migratedPage = createPageObject('Saved Script', old.content || SAMPLE_SCRIPTS.keynote, old.speed || 55, old.fontSize || 36, old.lineHeight || 1.55);
+                            const migratedNb = createNotebookObject('General Notebook', [migratedPage]);
+                            state.notebooks = [migratedNb];
+                            state.activeNotebookId = migratedNb.id;
+                            state.activePageId = migratedPage.id;
+                            if (old.theme) state.theme = old.theme;
+                            if (old.fontFamily) state.fontFamily = old.fontFamily;
+                            if (old.maxWidth) state.maxWidth = old.maxWidth;
+                        }
+                    }
                 }
             } catch (err) {
                 // Fallback to defaults
+            }
+
+            // Ensure at least default notebooks exist on first launch
+            if (!Array.isArray(state.notebooks) || state.notebooks.length === 0) {
+                const speechesNb = createNotebookObject('Speeches & Videos', [
+                    createPageObject('Tech Keynote Speech', SAMPLE_SCRIPTS.keynote, 55, 36, 1.55),
+                    createPageObject('YouTube Video Intro', SAMPLE_SCRIPTS.youtube, 60, 36, 1.55)
+                ]);
+                const musicNb = createNotebookObject('Song Lyrics', [
+                    createPageObject('Midnight Highway (Lyrics)', SAMPLE_SCRIPTS.lyrics, 40, 40, 1.65)
+                ]);
+                state.notebooks = [speechesNb, musicNb];
+                state.activeNotebookId = speechesNb.id;
+                state.activePageId = speechesNb.pages[0].id;
+                saveStateToStorage();
             }
         }
 
