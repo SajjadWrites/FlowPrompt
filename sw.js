@@ -1,11 +1,13 @@
-// Cache version - bump this string whenever you deploy updates to GitHub Pages
-const CACHE_NAME = 'flowprompt-cache-v1';
+// Cache version - bumped to v2 so Chrome fetches your new custom icons
+const CACHE_NAME = 'flowprompt-cache-v2';
 
 // Core relative assets to pre-cache for offline use
 const PRECACHE_ASSETS = [
   './',
   './index.html',
-  './manifest.json'
+  './manifest.json',
+  './icon-192.png',
+  './icon-512.png'
 ];
 
 // External CDN dependencies used by the app
